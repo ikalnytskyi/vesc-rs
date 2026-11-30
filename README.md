@@ -27,6 +27,7 @@ application that needs to communicate with VESC motor controllers.
 | `8`        | `SetRpm`                          | ✅     |
 | `9`        | `SetPos`                          | ✅     |
 | `10`       | `SetHandbrake`                    | ✅     |
+| `14`       | `GetMotorConfig`                  | ✅     |
 | `29`       | `Reboot`                          | ✅     |
 | `30`       | `Alive`                           | ✅     |
 | `34`       | `ForwardCan`                      | ✅     |
@@ -49,6 +50,7 @@ application that needs to communicate with VESC motor controllers.
 |------------|-----------------------------------|--------|
 | `0`        | `FwVersion`                       | ✅     |
 | `4`        | `GetValues`                       | ✅     |
+| `14`       | `GetMotorConfig`                  | ✅     |
 | `50`       | `GetValuesSelective`              | ✅     |
 | `128`      | `GetStats`                        | ✅     |
 | `129`      | `ResetStats`                      | ✅     |
@@ -82,6 +84,20 @@ loop {
     for reply in self.decoder.by_ref() {
         // process `reply`
     }
+}
+```
+
+## Reading motor configuration
+
+`GetMotorConfig` reads all transmitted motor settings through the normal decoder.
+Unsupported layouts return `DecodeError::UnsupportedMotorConfig`.
+
+```rust
+let size = vesc::encode(Command::GetMotorConfig, &mut buf)?;
+tx.write_all(&buf[..size])?;
+
+if let Some(vesc::CommandReply::GetMotorConfig(config)) = decoder.next() {
+    let current_limit = config.l_current_max * config.l_current_max_scale;
 }
 ```
 

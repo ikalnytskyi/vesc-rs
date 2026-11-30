@@ -306,3 +306,10 @@ fn encode_buffer_too_small() {
         assert_that!(result, err(eq(&EncodeError::BufferTooSmall)));
     }
 }
+
+#[test]
+fn encode_get_motor_config() {
+    let mut buf = [0; 6];
+    let size = vesc::encode(Command::GetMotorConfig, &mut buf).unwrap();
+    assert_that!(buf[..size], eq([2, 1, 14, 225, 206, 3]));
+}

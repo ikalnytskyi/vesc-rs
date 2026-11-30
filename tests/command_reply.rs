@@ -14,15 +14,15 @@ use vesc::{
 };
 
 #[test]
-fn decode_fw_version_incomplete_data() {
+fn decode_fw_version_incomplete_payload() {
     let input = [2, 3, 0, 7, 0, 153, 151, 3];
-    assert_that!(vesc::decode(&input), err(eq(&DecodeError::IncompleteData)));
+    assert_that!(vesc::decode(&input), err(eq(&DecodeError::InvalidFrame)));
 }
 
 #[test]
-fn decode_fw_version_incomplete_uuid() {
+fn decode_fw_version_incomplete_uuid_payload() {
     let input = [2, 5, 0, 7, 0, 97, 0, 105, 54, 3];
-    assert_that!(vesc::decode(&input), err(eq(&DecodeError::IncompleteData)));
+    assert_that!(vesc::decode(&input), err(eq(&DecodeError::InvalidFrame)));
 }
 
 #[test]
@@ -463,7 +463,7 @@ fn decode_wrong_payload_len_gt_payload() {
         2, 23, 50, 0, 2, 161, 138, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 128, 255, 255, 158, 70, 0, 1,
         63, 148, 3,
     ];
-    input[1] = input[1] + 1;
+    input[1] += 1;
 
     let expected = &DecodeError::InvalidFrame;
     assert_that!(vesc::decode(&input), err(eq(expected)));
@@ -475,7 +475,7 @@ fn decode_wrong_payload_len_lt_payload() {
         2, 23, 50, 0, 2, 161, 138, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 128, 255, 255, 158, 70, 0, 1,
         63, 148, 3,
     ];
-    input[1] = input[1] - 1;
+    input[1] -= 1;
 
     let expected = &DecodeError::InvalidFrame;
     assert_that!(vesc::decode(&input), err(eq(expected)));
@@ -491,3 +491,5 @@ fn decode_invalid_frame_end_witch_checksum_mismatch() {
     let expected = &DecodeError::InvalidFrame;
     assert_that!(vesc::decode(&input), err(eq(expected)));
 }
+
+mod motor_config;

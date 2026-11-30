@@ -34,7 +34,7 @@ fn decoder_decodes_packet_fed_in_chunks() {
     let mut decoder = Decoder::default();
 
     for chunk in input.chunks(5) {
-        decoder.feed(&chunk).unwrap();
+        decoder.feed(chunk).unwrap();
     }
 
     let expected = pat!(CommandReply::GetValues(pat!(Values {
@@ -77,7 +77,7 @@ fn decoder_returns_none_until_packet_is_complete() {
     let mut decoder = Decoder::default();
 
     for (i, chunk) in input.chunks(input.len() / 5).enumerate() {
-        decoder.feed(&chunk).unwrap();
+        decoder.feed(chunk).unwrap();
         if i < 5 {
             assert_that!(decoder.next(), none());
         }
@@ -344,4 +344,53 @@ fn decoder_iterator_collects_all_valid_packets() {
 
     let replies = decoder.by_ref().collect::<Vec<_>>();
     assert_that!(replies, expected);
+}
+
+fn motor_config_frame(config: &[u8]) -> Vec<u8> {
+    let mut payload = vec![14];
+    payload.extend_from_slice(config);
+    let mut frame = vec![3];
+    frame.extend_from_slice(&(payload.len() as u16).to_be_bytes());
+    frame.extend_from_slice(&payload);
+    frame.extend_from_slice(
+        &crc::Crc::<u16>::new(&crc::CRC_16_XMODEM)
+            .checksum(&payload)
+            .to_be_bytes(),
+    );
+    frame.push(3);
+    frame
+}
+
+#[test]
+fn default_stream_decoder_accepts_fragmented_configuration_and_next_reply() {
+    let configs: &[&[u8]] = &[
+        include_bytes!("fixtures/mcconf-6.05.bin"),
+        include_bytes!("fixtures/mcconf-6.06.bin"),
+        include_bytes!("fixtures/mcconf-7.00.bin"),
+        include_bytes!("fixtures/mcconf-8.00.bin"),
+    ];
+    for config_bytes in configs {
+        let mut input = motor_config_frame(config_bytes);
+        input.extend_from_slice(&[2, 1, 129, 129, 169, 3]);
+        let mut decoder = vesc::Decoder::default();
+        let mut replies = Vec::new();
+        for chunk in input.chunks(7) {
+            assert_that!(decoder.feed(chunk).unwrap(), eq(chunk.len()));
+            replies.extend(decoder.by_ref());
+        }
+        assert_that!(replies.len(), eq(2));
+        assert!(matches!(replies[0], vesc::CommandReply::GetMotorConfig(_)));
+        assert!(matches!(replies[1], vesc::CommandReply::ResetStats));
+    }
+}
+
+#[test]
+fn decoder_skips_false_long_frame_start() {
+    let mut decoder = vesc::Decoder::default();
+    decoder.feed(&[3, 0, 0, 4, 2, 1, 129, 129, 169, 3]).unwrap();
+    assert!(matches!(
+        decoder.next(),
+        Some(vesc::CommandReply::ResetStats)
+    ));
+    assert!(decoder.next().is_none());
 }
