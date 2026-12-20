@@ -32,6 +32,11 @@ impl<'a> Packer<'a> {
     }
 
     #[inline]
+    pub fn pack_i16(&mut self, value: i16) -> Result<(), EncodeError> {
+        self.pack(&value.to_be_bytes())
+    }
+
+    #[inline]
     pub fn pack_u8(&mut self, value: u8) -> Result<(), EncodeError> {
         self.pack(&value.to_be_bytes())
     }
@@ -39,6 +44,11 @@ impl<'a> Packer<'a> {
     #[inline]
     pub fn pack_f32(&mut self, value: f32, scale: f32) -> Result<(), EncodeError> {
         self.pack_i32((value * scale) as i32)
+    }
+
+    #[inline]
+    pub fn pack_f16(&mut self, value: f32, scale: f32) -> Result<(), EncodeError> {
+        self.pack_i16((value * scale) as i16)
     }
 
     #[inline]
