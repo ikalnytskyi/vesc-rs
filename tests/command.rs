@@ -161,6 +161,20 @@ fn encode_set_handbrake() {
 }
 
 #[test]
+fn encode_set_servo_pos() {
+    let mut buf = [0u8; 16];
+
+    let size = vesc::encode(Command::SetServoPos(0.0), &mut buf).unwrap();
+    assert_that!(buf[..size], eq([2, 3, 12, 0, 0, 117, 97, 3]));
+
+    let size = vesc::encode(Command::SetServoPos(0.5), &mut buf).unwrap();
+    assert_that!(buf[..size], eq([2, 3, 12, 1, 244, 233, 203, 3]));
+
+    let size = vesc::encode(Command::SetServoPos(1.0), &mut buf).unwrap();
+    assert_that!(buf[..size], eq([2, 3, 12, 3, 232, 92, 20, 3]));
+}
+
+#[test]
 fn encode_alive() {
     let mut buf = [0u8; 16];
 
