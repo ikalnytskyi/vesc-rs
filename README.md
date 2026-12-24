@@ -32,6 +32,8 @@ application that needs to communicate with VESC motor controllers.
 | `30`       | `Alive`                           | ✅     |
 | `34`       | `ForwardCan`                      | ✅     |
 | `50`       | `GetValuesSelective`              | ✅     |
+| `51`       | `GetValuesSetupSelective`         | ✅     |
+| `84`       | `SetCurrentRel`                   | ✅     |
 | `110`      | `SetOdometer`                     | ✅     |
 | `128`      | `GetStats`                        | ✅     |
 | `129`      | `ResetStats`                      | ✅     |
@@ -51,6 +53,7 @@ application that needs to communicate with VESC motor controllers.
 | `0`        | `FwVersion`                       | ✅     |
 | `4`        | `GetValues`                       | ✅     |
 | `50`       | `GetValuesSelective`              | ✅     |
+| `51`       | `GetValuesSetupSelective`         | ✅     |
 | `128`      | `GetStats`                        | ✅     |
 | `129`      | `ResetStats`                      | ✅     |
 | `157`      | `FwInfo`                          | ✅     |
@@ -59,10 +62,31 @@ application that needs to communicate with VESC motor controllers.
 
 Add this to your Cargo.toml:
 
-```rust
+```toml
 [dependencies]
 vesc = "0.4"
 ```
+
+### Selecting commands
+
+All commands are enabled by default. To compile a subset, disable the default
+features and list the commands in kebab case with a `cmd-` prefix. Each feature
+includes the reply and its decoder where applicable. For example, to control
+motor speed and request selected telemetry over CAN:
+
+```toml
+[dependencies]
+vesc = { version = "0.4", default-features = false, features = [
+  "cmd-forward-can", "cmd-set-rpm", "cmd-get-values-selective",
+] }
+```
+
+`cmd-forward-can` enables the wrapper only. Enable each command you want to forward
+separately. Cargo combines features across dependencies, so every dependency
+on `vesc` must disable default features to keep the subset.
+
+`decode` returns `DecodeError::UnknownPacket` for disabled replies. The streaming
+`Decoder` skips complete, checksum-valid frames with disabled replies.
 
 ## Usage
 

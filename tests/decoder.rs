@@ -1,6 +1,9 @@
 use googletest::prelude::*;
-use vesc::{CommandReply, Decoder, FaultCode, Values};
+use vesc::Decoder;
+#[cfg(any(feature = "cmd-get-values", feature = "cmd-get-values-selective"))]
+use vesc::{CommandReply, FaultCode, Values};
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decoder_decodes_single_packet() {
     let input = [
@@ -23,6 +26,7 @@ fn decoder_decodes_single_packet() {
     assert_that!(decoder.next(), some(expected));
 }
 
+#[cfg(feature = "cmd-get-values")]
 #[test]
 fn decoder_decodes_packet_fed_in_chunks() {
     let input = [
@@ -66,6 +70,7 @@ fn decoder_decodes_packet_fed_in_chunks() {
     assert_that!(decoder.next(), some(expected));
 }
 
+#[cfg(feature = "cmd-get-values")]
 #[test]
 fn decoder_returns_none_until_packet_is_complete() {
     let input = [
@@ -112,6 +117,7 @@ fn decoder_returns_none_until_packet_is_complete() {
     assert_that!(decoder.next(), some(expected));
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decoder_decodes_two_packets_from_single_feed() {
     let input = [
@@ -145,6 +151,7 @@ fn decoder_decodes_two_packets_from_single_feed() {
     assert_that!(decoder.next(), some(expected));
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decoder_decodes_two_packets_from_separate_feeds() {
     let input_one = [
@@ -183,6 +190,7 @@ fn decoder_decodes_two_packets_from_separate_feeds() {
     assert_that!(decoder.next(), some(expected));
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decoder_ignores_incomplete_packet() {
     let input = [
@@ -195,6 +203,7 @@ fn decoder_ignores_incomplete_packet() {
     assert_that!(decoder.next(), none());
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decoder_ignores_packet_with_bad_checksum() {
     let input = [
@@ -216,6 +225,7 @@ fn decoder_ignores_unknown_packet_id() {
     assert_that!(decoder.next(), none());
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decoder_skips_junk_bytes_between_packets() {
     let input = [
@@ -249,6 +259,7 @@ fn decoder_skips_junk_bytes_between_packets() {
     assert_that!(decoder.next(), some(expected));
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decoder_recovers_from_false_start_byte() {
     let input = [
@@ -271,6 +282,7 @@ fn decoder_recovers_from_false_start_byte() {
     assert_that!(decoder.next(), some(expected));
 }
 
+#[cfg(all(feature = "cmd-get-values", feature = "cmd-get-values-selective"))]
 #[test]
 fn decoder_iterator_collects_all_valid_packets() {
     let mut input = vec![];
@@ -344,4 +356,26 @@ fn decoder_iterator_collects_all_valid_packets() {
 
     let replies = decoder.by_ref().collect::<Vec<_>>();
     assert_that!(replies, expected);
+}
+
+#[cfg(all(feature = "cmd-reset-stats", not(feature = "cmd-get-values-selective")))]
+#[test]
+fn decoder_skips_disabled_reply_before_enabled_reply() {
+    let mut decoder = Decoder::default();
+    let disabled = [
+        2, 23, 50, 0, 2, 161, 138, 0, 0, 0, 0, 0, 4, 0, 0, 3, 221, 1, 119, 255, 255, 170, 43, 0,
+        20, 45, 58, 3,
+    ];
+    let enabled = [2, 1, 129, 129, 169, 3];
+    assert_that!(
+        vesc::decode(&disabled),
+        err(eq(&vesc::DecodeError::UnknownPacket { id: 50 }))
+    );
+
+    decoder.feed(&disabled[..8]).unwrap();
+    assert_that!(decoder.next(), none());
+    decoder.feed(&disabled[8..]).unwrap();
+    decoder.feed(&enabled).unwrap();
+    assert_that!(decoder.next(), some(pat!(vesc::CommandReply::ResetStats)));
+    assert_that!(decoder.next(), none());
 }

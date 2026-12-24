@@ -16,11 +16,56 @@ categories = [
 ]
 
 [features]
+default = [
+  "cmd-fw-version",
+  "cmd-get-values",
+  "cmd-set-duty",
+  "cmd-set-current",
+  "cmd-set-current-brake",
+  "cmd-set-rpm",
+  "cmd-set-pos",
+  "cmd-set-handbrake",
+  "cmd-set-servo-pos",
+  "cmd-reboot",
+  "cmd-alive",
+  "cmd-forward-can",
+  "cmd-get-values-selective",
+  "cmd-get-values-setup-selective",
+  "cmd-set-current-rel",
+  "cmd-set-odometer",
+  "cmd-get-stats",
+  "cmd-reset-stats",
+  "cmd-shutdown",
+  "cmd-fw-info",
+  "cmd-motor-estop",
+]
+cmd-fw-version = ["dep:bitflags"]
+cmd-get-values = []
+cmd-set-duty = []
+cmd-set-current = []
+cmd-set-current-brake = []
+cmd-set-rpm = []
+cmd-set-pos = []
+cmd-set-handbrake = []
+cmd-set-servo-pos = []
+cmd-reboot = []
+cmd-alive = []
+cmd-forward-can = []
+cmd-get-values-selective = ["dep:bitflags"]
+cmd-get-values-setup-selective = ["dep:bitflags"]
+cmd-set-current-rel = []
+cmd-set-odometer = []
+cmd-get-stats = ["dep:bitflags"]
+cmd-reset-stats = []
+cmd-shutdown = []
+cmd-fw-info = []
+cmd-motor-estop = []
+
 defmt = ["dep:defmt"]
-std = ["bitflags/std", "thiserror/std"]
+std = ["bitflags?/std", "thiserror/std"]
 
 [dependencies]
-bitflags = { version = "2.9" }
+bitflags = { version = "2.9", optional = true }
 crc = { version = "3.3" }
 defmt = { version = "1.0", optional = true }
 thiserror = { version = "2.0", default-features = false }

@@ -1,30 +1,30 @@
 use googletest::prelude::*;
 
-use vesc::{
-    //
-    CommandReply,
-    DecodeError,
-    FaultCode,
-    HwType,
-    NrfFlags,
-    QmlAppFlags,
-    QmlHw,
-    SetupValues,
-    Values,
-};
+#[allow(unused_imports)]
+use vesc::CommandReply;
+use vesc::DecodeError;
+#[cfg(feature = "cmd-get-values-setup-selective")]
+use vesc::SetupValues;
+#[cfg(any(feature = "cmd-get-values", feature = "cmd-get-values-selective"))]
+use vesc::{FaultCode, Values};
+#[cfg(feature = "cmd-fw-version")]
+use vesc::{HwType, NrfFlags, QmlAppFlags, QmlHw};
 
+#[cfg(feature = "cmd-fw-version")]
 #[test]
 fn decode_fw_version_incomplete_data() {
     let input = [2, 3, 0, 7, 0, 153, 151, 3];
     assert_that!(vesc::decode(&input), err(eq(&DecodeError::IncompleteData)));
 }
 
+#[cfg(feature = "cmd-fw-version")]
 #[test]
 fn decode_fw_version_incomplete_uuid() {
     let input = [2, 5, 0, 7, 0, 97, 0, 105, 54, 3];
     assert_that!(vesc::decode(&input), err(eq(&DecodeError::IncompleteData)));
 }
 
+#[cfg(feature = "cmd-fw-version")]
 #[test]
 fn decode_fw_version_full_reply() {
     let input = [
@@ -53,6 +53,7 @@ fn decode_fw_version_full_reply() {
     assert_that!(vesc::decode(&input), ok(expected));
 
     let (_, reply) = vesc::decode(&input).unwrap();
+    #[allow(irrefutable_let_patterns)]
     let CommandReply::FwVersion(version) = reply else {
         panic!("expected fw version reply");
     };
@@ -60,6 +61,7 @@ fn decode_fw_version_full_reply() {
     assert_that!(version.fw_name(), some(eq("default")));
 }
 
+#[cfg(feature = "cmd-fw-info")]
 #[test]
 fn decode_fw_info() {
     let input = [
@@ -79,6 +81,7 @@ fn decode_fw_info() {
     assert_that!(vesc::decode(&input), ok(expected));
 
     let (_, reply) = vesc::decode(&input).unwrap();
+    #[allow(irrefutable_let_patterns)]
     let CommandReply::FwInfo(info) = reply else {
         panic!("expected fw info reply");
     };
@@ -86,6 +89,7 @@ fn decode_fw_info() {
     assert_that!(info.user_commit_hash(), some(eq("userhash")));
 }
 
+#[cfg(feature = "cmd-get-values")]
 #[test]
 fn decode_get_values_zero_rpm() {
     let input = [
@@ -126,6 +130,7 @@ fn decode_get_values_zero_rpm() {
     assert_that!(vesc::decode(&input), ok(expected));
 }
 
+#[cfg(feature = "cmd-get-values")]
 #[test]
 fn decode_get_values_forward_rpm() {
     let input = [
@@ -167,6 +172,7 @@ fn decode_get_values_forward_rpm() {
     assert_that!(vesc::decode(&input), ok(expected));
 }
 
+#[cfg(feature = "cmd-get-values")]
 #[test]
 fn decode_get_values_reverse_rpm() {
     let input = [
@@ -208,6 +214,7 @@ fn decode_get_values_reverse_rpm() {
     assert_that!(vesc::decode(&input), ok(expected));
 }
 
+#[cfg(feature = "cmd-get-values")]
 #[test]
 fn decode_get_values_motor_fault() {
     let input = [
@@ -249,6 +256,7 @@ fn decode_get_values_motor_fault() {
     assert_that!(vesc::decode(&input), ok(expected));
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decode_get_values_selective_zero_rpm() {
     let input = [
@@ -271,6 +279,7 @@ fn decode_get_values_selective_zero_rpm() {
     assert_that!(vesc::decode(&input), ok(expected));
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decode_get_values_selective_forward_rpm() {
     let input = [
@@ -293,6 +302,7 @@ fn decode_get_values_selective_forward_rpm() {
     assert_that!(vesc::decode(&input), ok(expected));
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decode_get_values_selective_reverse_rpm() {
     let input = [
@@ -315,6 +325,7 @@ fn decode_get_values_selective_reverse_rpm() {
     assert_that!(vesc::decode(&input), ok(expected));
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decode_get_values_selective_fault_code() {
     let input = [
@@ -337,6 +348,7 @@ fn decode_get_values_selective_fault_code() {
     assert_that!(vesc::decode(&input), ok(expected));
 }
 
+#[cfg(feature = "cmd-get-values-setup-selective")]
 #[test]
 fn decode_get_values_setup_selective_odometer() {
     let input = [2, 9, 51, 0, 16, 0, 0, 0, 0, 4, 210, 201, 198, 3];
@@ -351,6 +363,7 @@ fn decode_get_values_setup_selective_odometer() {
     assert_that!(vesc::decode(&input), ok(expected));
 }
 
+#[cfg(feature = "cmd-get-stats")]
 #[test]
 fn decode_get_stats() {
     let input = [
@@ -378,6 +391,7 @@ fn decode_get_stats() {
     assert_that!(vesc::decode(&input), ok(expected));
 }
 
+#[cfg(feature = "cmd-get-stats")]
 #[test]
 fn decode_get_stats_speed_avg() {
     let input = [
@@ -395,6 +409,7 @@ fn decode_get_stats_speed_avg() {
     assert_that!(vesc::decode(&input), ok(expected));
 }
 
+#[cfg(feature = "cmd-reset-stats")]
 #[test]
 fn decode_reset_stats() {
     let input = [2, 1, 129, 129, 169, 3];
@@ -403,6 +418,7 @@ fn decode_reset_stats() {
     assert_that!(vesc::decode(&input), ok(expected));
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decode_incomplete_data() {
     let input = [
@@ -416,6 +432,7 @@ fn decode_incomplete_data() {
     }
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decode_checksum_mismatch() {
     let input = [
@@ -447,6 +464,7 @@ fn decode_invalid_frame_start() {
     assert_that!(vesc::decode(&input), err(eq(expected)));
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decode_invalid_frame_end() {
     let input = [
@@ -457,6 +475,7 @@ fn decode_invalid_frame_end() {
     assert_that!(vesc::decode(&input), err(eq(expected)));
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decode_wrong_payload_len_gt_payload() {
     let mut input = [
@@ -469,6 +488,7 @@ fn decode_wrong_payload_len_gt_payload() {
     assert_that!(vesc::decode(&input), err(eq(expected)));
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decode_wrong_payload_len_lt_payload() {
     let mut input = [
@@ -481,6 +501,7 @@ fn decode_wrong_payload_len_lt_payload() {
     assert_that!(vesc::decode(&input), err(eq(expected)));
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn decode_invalid_frame_end_witch_checksum_mismatch() {
     let input = [

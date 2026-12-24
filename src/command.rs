@@ -1,4 +1,11 @@
+#[cfg(any(
+    feature = "cmd-fw-version",
+    feature = "cmd-get-values-selective",
+    feature = "cmd-get-values-setup-selective",
+    feature = "cmd-get-stats"
+))]
 use bitflags::bitflags;
+#[cfg(any(feature = "cmd-fw-version", feature = "cmd-fw-info"))]
 use core::ffi::CStr;
 
 use super::packer::{Packer, Unpacker};
@@ -7,10 +14,12 @@ const CRC16: crc::Crc<u16> = crc::Crc::<u16>::new(&crc::CRC_16_XMODEM);
 const FRAME_END: u8 = 3;
 const FRAME_START_SHORT: u8 = 2;
 
+#[cfg(feature = "cmd-fw-version")]
 // The VESC firmware caps the FwVersion payload at 65 bytes.
 // This decoder allows each name buffer to hold up to 39 bytes (including NUL).
 // The two names still share the same 65-byte payload budget with fixed fields.
 const FW_VERSION_NAME_MAX_LEN: usize = 39;
+#[cfg(feature = "cmd-fw-info")]
 const FW_INFO_COMMIT_HASH_MAX_LEN: usize = 47;
 
 /// Errors that can occur during command encoding.
@@ -40,64 +49,48 @@ pub enum DecodeError {
     InvalidFrame,
 }
 
+// Reply IDs remain available to recognize disabled replies in a stream.
+#[derive(Clone, Copy)]
 #[repr(u8)]
 enum CommandId {
     FwVersion = 0,
     GetValues = 4,
+    #[cfg(feature = "cmd-set-duty")]
     SetDuty = 5,
+    #[cfg(feature = "cmd-set-current")]
     SetCurrent = 6,
+    #[cfg(feature = "cmd-set-current-brake")]
     SetCurrentBrake = 7,
+    #[cfg(feature = "cmd-set-rpm")]
     SetRpm = 8,
+    #[cfg(feature = "cmd-set-pos")]
     SetPos = 9,
+    #[cfg(feature = "cmd-set-handbrake")]
     SetHandbrake = 10,
+    #[cfg(feature = "cmd-set-servo-pos")]
     SetServoPos = 12,
+    #[cfg(feature = "cmd-reboot")]
     Reboot = 29,
+    #[cfg(feature = "cmd-alive")]
     Alive = 30,
+    #[cfg(feature = "cmd-forward-can")]
     ForwardCan = 34,
     GetValuesSelective = 50,
     GetValuesSetupSelective = 51,
+    #[cfg(feature = "cmd-set-current-rel")]
     SetCurrentRel = 84,
+    #[cfg(feature = "cmd-set-odometer")]
     SetOdometer = 110,
     GetStats = 128,
     ResetStats = 129,
+    #[cfg(feature = "cmd-shutdown")]
     Shutdown = 156,
     FwInfo = 157,
+    #[cfg(feature = "cmd-motor-estop")]
     MotorEstop = 159,
 }
 
-impl TryFrom<u8> for CommandId {
-    type Error = DecodeError;
-
-    fn try_from(value: u8) -> Result<Self, Self::Error> {
-        match value {
-            id if id == CommandId::FwVersion as u8 => Ok(CommandId::FwVersion),
-            id if id == CommandId::GetValues as u8 => Ok(CommandId::GetValues),
-            id if id == CommandId::SetDuty as u8 => Ok(CommandId::SetDuty),
-            id if id == CommandId::SetCurrent as u8 => Ok(CommandId::SetCurrent),
-            id if id == CommandId::SetCurrentBrake as u8 => Ok(CommandId::SetCurrentBrake),
-            id if id == CommandId::SetRpm as u8 => Ok(CommandId::SetRpm),
-            id if id == CommandId::SetPos as u8 => Ok(CommandId::SetPos),
-            id if id == CommandId::SetHandbrake as u8 => Ok(CommandId::SetHandbrake),
-            id if id == CommandId::SetServoPos as u8 => Ok(CommandId::SetServoPos),
-            id if id == CommandId::Reboot as u8 => Ok(CommandId::Reboot),
-            id if id == CommandId::Alive as u8 => Ok(CommandId::Alive),
-            id if id == CommandId::ForwardCan as u8 => Ok(CommandId::ForwardCan),
-            id if id == CommandId::GetValuesSelective as u8 => Ok(CommandId::GetValuesSelective),
-            id if id == CommandId::GetValuesSetupSelective as u8 => {
-                Ok(CommandId::GetValuesSetupSelective)
-            }
-            id if id == CommandId::SetCurrentRel as u8 => Ok(CommandId::SetCurrentRel),
-            id if id == CommandId::SetOdometer as u8 => Ok(CommandId::SetOdometer),
-            id if id == CommandId::GetStats as u8 => Ok(CommandId::GetStats),
-            id if id == CommandId::ResetStats as u8 => Ok(CommandId::ResetStats),
-            id if id == CommandId::Shutdown as u8 => Ok(CommandId::Shutdown),
-            id if id == CommandId::FwInfo as u8 => Ok(CommandId::FwInfo),
-            id if id == CommandId::MotorEstop as u8 => Ok(CommandId::MotorEstop),
-            id => Err(DecodeError::UnknownPacket { id }),
-        }
-    }
-}
-
+#[cfg(feature = "cmd-get-values-selective")]
 /// A bitmask used with [`Command::GetValuesSelective`] to request specific
 /// telemetry fields. This allows for efficient communication by requesting only
 /// the data you need, reducing bandwidth and processing overhead. Each flag
@@ -114,6 +107,7 @@ impl TryFrom<u8> for CommandId {
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct ValuesMask(u32);
 
+#[cfg(feature = "cmd-get-values-selective")]
 bitflags! {
     impl ValuesMask: u32 {
         const TEMP_MOSFET           = 1 << 0;
@@ -141,6 +135,7 @@ bitflags! {
     }
 }
 
+#[cfg(feature = "cmd-get-values-setup-selective")]
 /// A bitmask used with [`Command::GetValuesSetupSelective`] to request setup
 /// telemetry fields. This corresponds to `COMM_GET_VALUES_SETUP_SELECTIVE` in
 /// firmware.
@@ -148,6 +143,7 @@ bitflags! {
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct ValuesSetupMask(u32);
 
+#[cfg(feature = "cmd-get-values-setup-selective")]
 bitflags! {
     impl ValuesSetupMask: u32 {
         const TEMP_MOSFET             = 1 << 0;
@@ -175,12 +171,14 @@ bitflags! {
     }
 }
 
+#[cfg(feature = "cmd-get-stats")]
 /// A bitmask used with [`Command::GetStats`] to request specific statistics
 /// fields.
 #[derive(Debug, Copy, Clone)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct StatsMask(u16);
 
+#[cfg(feature = "cmd-get-stats")]
 bitflags! {
     impl StatsMask: u16 {
         const SPEED_AVG = 1 << 0;
@@ -206,51 +204,66 @@ bitflags! {
 /// # Example
 ///
 /// ```rust
+/// # #[cfg(feature = "cmd-set-rpm")]
+/// # {
 /// use vesc::Command;
 ///
 /// let command = Command::SetRpm(-1500);
+/// # }
 /// ```
 #[derive(Debug, Copy, Clone)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub enum Command<'a> {
     /// Requests firmware version information from the VESC.
+    #[cfg(feature = "cmd-fw-version")]
     FwVersion,
 
     /// Requests the complete set of telemetry data from the VESC.
+    #[cfg(feature = "cmd-get-values")]
     GetValues,
 
     /// Sets the motor duty cycle ratio. Valid range is typically -1.0 to 1.0.
+    #[cfg(feature = "cmd-set-duty")]
     SetDuty(f32),
 
     /// Sets the motor current in amperes. Positive values drive forward;
     /// negative values drive reverse.
+    #[cfg(feature = "cmd-set-current")]
     SetCurrent(f32),
 
     /// Set motor braking current in amperes, positive values should be used,
     /// even though VESC does `fasbf` on this value so it doesn't matter.
+    #[cfg(feature = "cmd-set-current-brake")]
     SetCurrentBrake(f32),
 
     /// Sets the motor speed in revolutions per minute (RPM). Positive values
     /// drive forward; negative values drive reverse.
+    #[cfg(feature = "cmd-set-rpm")]
     SetRpm(i32),
 
     /// Sets the motor position.
+    #[cfg(feature = "cmd-set-pos")]
     SetPos(f32),
 
     /// Sets the handbrake current in amperes.
+    #[cfg(feature = "cmd-set-handbrake")]
     SetHandbrake(f32),
 
     /// Sets the servo output position. Valid range is 0.0 to 1.0.
+    #[cfg(feature = "cmd-set-servo-pos")]
     SetServoPos(f32),
 
     /// Reboots the VESC controller.
+    #[cfg(feature = "cmd-reboot")]
     Reboot,
 
     /// Keeps the VESC connection alive and resets command timeout.
+    #[cfg(feature = "cmd-alive")]
     Alive,
 
     /// Forwards a command to another VESC controller on the CAN bus. Takes the
     /// target controller ID and the command to forward.
+    #[cfg(feature = "cmd-forward-can")]
     ForwardCan(
         u8,
         #[cfg_attr(feature = "defmt", defmt(Debug2Format))] &'a Command<'a>,
@@ -258,129 +271,176 @@ pub enum Command<'a> {
 
     /// Requests a subset of telemetry data specified by a [`ValuesMask`]
     /// bitmask. Using a mask reduces communication overhead and processing time
-    /// compared to [`GetValues`], making it more efficient when only selected
+    /// compared to `GetValues`, making it more efficient when only selected
     /// data fields are needed.
+    #[cfg(feature = "cmd-get-values-selective")]
     GetValuesSelective(ValuesMask),
 
     /// Requests setup telemetry fields specified by a [`ValuesSetupMask`]
     /// bitmask using the setup-selective packet format.
+    #[cfg(feature = "cmd-get-values-setup-selective")]
     GetValuesSetupSelective(ValuesSetupMask),
 
     /// Sets motor current as a relative normalized value.
+    #[cfg(feature = "cmd-set-current-rel")]
     SetCurrentRel(f32),
 
     /// Sets the odometer value.
+    #[cfg(feature = "cmd-set-odometer")]
     SetOdometer(u32),
 
     /// Requests selective runtime statistics from the VESC.
+    #[cfg(feature = "cmd-get-stats")]
     GetStats(StatsMask),
 
     /// Resets runtime statistics. Set `ack` to `true` to request an ack reply.
+    #[cfg(feature = "cmd-reset-stats")]
     ResetStats(bool),
 
     /// Requests controller shutdown or restart.
+    #[cfg(feature = "cmd-shutdown")]
     Shutdown(bool, bool),
 
     /// Requests firmware build information from the VESC.
+    #[cfg(feature = "cmd-fw-info")]
     FwInfo,
 
     /// Triggers emergency stop and ignores input for the given time period.
+    #[cfg(feature = "cmd-motor-estop")]
     MotorEstop(u16),
+
+    // Keep the public lifetime when no command borrows another command.
+    #[cfg(not(feature = "cmd-forward-can"))]
+    #[doc(hidden)]
+    __Lifetime(
+        #[cfg_attr(feature = "defmt", defmt(Debug2Format))] core::convert::Infallible,
+        core::marker::PhantomData<&'a ()>,
+    ),
 }
 
 impl<'a> Command<'a> {
+    #[allow(unused_variables, unreachable_code)]
     fn pack_into(&self, packer: &mut Packer) -> Result<(), EncodeError> {
         match self {
+            #[cfg(feature = "cmd-fw-version")]
             Self::FwVersion => {
                 packer.pack_u8(CommandId::FwVersion as u8)?;
             }
+            #[cfg(feature = "cmd-get-values")]
             Self::GetValues => {
                 packer.pack_u8(CommandId::GetValues as u8)?;
             }
+            #[cfg(feature = "cmd-set-duty")]
             Self::SetDuty(duty) => {
                 packer.pack_u8(CommandId::SetDuty as u8)?;
                 packer.pack_f32(*duty, 100000.0)?;
             }
+            #[cfg(feature = "cmd-set-current")]
             Self::SetCurrent(current) => {
                 packer.pack_u8(CommandId::SetCurrent as u8)?;
                 packer.pack_f32(*current, 1000.0)?;
             }
+            #[cfg(feature = "cmd-set-current-brake")]
             Self::SetCurrentBrake(current) => {
                 packer.pack_u8(CommandId::SetCurrentBrake as u8)?;
                 packer.pack_f32(*current, 1000.0)?;
             }
+            #[cfg(feature = "cmd-set-rpm")]
             Self::SetRpm(rpm) => {
                 packer.pack_u8(CommandId::SetRpm as u8)?;
                 packer.pack_i32(*rpm)?;
             }
+            #[cfg(feature = "cmd-set-pos")]
             Self::SetPos(pos) => {
                 packer.pack_u8(CommandId::SetPos as u8)?;
                 packer.pack_f32(*pos, 1000000.0)?;
             }
+            #[cfg(feature = "cmd-set-handbrake")]
             Self::SetHandbrake(current) => {
                 packer.pack_u8(CommandId::SetHandbrake as u8)?;
                 packer.pack_f32(*current, 1000.0)?;
             }
+            #[cfg(feature = "cmd-set-servo-pos")]
             Self::SetServoPos(pos) => {
                 packer.pack_u8(CommandId::SetServoPos as u8)?;
                 packer.pack_f16(*pos, 1000.0)?;
             }
+            #[cfg(feature = "cmd-reboot")]
             Self::Reboot => {
                 packer.pack_u8(CommandId::Reboot as u8)?;
             }
+            #[cfg(feature = "cmd-alive")]
             Self::Alive => {
                 packer.pack_u8(CommandId::Alive as u8)?;
             }
+            #[cfg(feature = "cmd-forward-can")]
             Self::ForwardCan(controller_id, command) => {
                 packer.pack_u8(CommandId::ForwardCan as u8)?;
                 packer.pack_u8(*controller_id)?;
                 command.pack_into(packer)?;
             }
+            #[cfg(feature = "cmd-get-values-selective")]
             Self::GetValuesSelective(mask) => {
                 packer.pack_u8(CommandId::GetValuesSelective as u8)?;
                 packer.pack_u32(mask.bits())?;
             }
+            #[cfg(feature = "cmd-get-values-setup-selective")]
             Self::GetValuesSetupSelective(mask) => {
                 packer.pack_u8(CommandId::GetValuesSetupSelective as u8)?;
                 packer.pack_u32(mask.bits())?;
             }
+            #[cfg(feature = "cmd-set-current-rel")]
             Self::SetCurrentRel(current_rel) => {
                 packer.pack_u8(CommandId::SetCurrentRel as u8)?;
                 packer.pack_f32(*current_rel, 100000.0)?;
             }
+            #[cfg(feature = "cmd-set-odometer")]
             Self::SetOdometer(odometer) => {
                 packer.pack_u8(CommandId::SetOdometer as u8)?;
                 packer.pack_u32(*odometer)?;
             }
+            #[cfg(feature = "cmd-get-stats")]
             Self::GetStats(mask) => {
                 packer.pack_u8(CommandId::GetStats as u8)?;
                 packer.pack_u16(mask.bits())?;
             }
+            #[cfg(feature = "cmd-reset-stats")]
             Self::ResetStats(ack) => {
                 packer.pack_u8(CommandId::ResetStats as u8)?;
                 packer.pack_u8(*ack as u8)?;
             }
+            #[cfg(feature = "cmd-shutdown")]
             Self::Shutdown(force, restart) => {
                 packer.pack_u8(CommandId::Shutdown as u8)?;
                 packer.pack_u8(*force as u8)?;
                 packer.pack_u8(*restart as u8)?;
             }
+            #[cfg(feature = "cmd-fw-info")]
             Self::FwInfo => {
                 packer.pack_u8(CommandId::FwInfo as u8)?;
             }
+            #[cfg(feature = "cmd-motor-estop")]
             Self::MotorEstop(ignore_time_ms) => {
                 packer.pack_u8(CommandId::MotorEstop as u8)?;
                 packer.pack_u16(*ignore_time_ms)?;
             }
+            #[cfg(not(feature = "cmd-forward-can"))]
+            Self::__Lifetime(never, _) => match *never {},
         }
         Ok(())
     }
 }
 
+#[cfg(any(
+    feature = "cmd-get-values",
+    feature = "cmd-get-values-selective",
+    feature = "cmd-get-values-setup-selective"
+))]
 /// Indicates specific error conditions or hardware failures.
 ///
 /// Fault codes are typically retrieved as part of the [`Values`] struct when
-/// calling [`Command::GetValues`] or [`Command::GetValuesSelective`].
+/// calling `Command::GetValues` or `Command::GetValuesSelective`.
+/// Setup telemetry also reports a fault code.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[repr(u8)]
@@ -419,6 +479,11 @@ pub enum FaultCode {
     Unknown = 255,
 }
 
+#[cfg(any(
+    feature = "cmd-get-values",
+    feature = "cmd-get-values-selective",
+    feature = "cmd-get-values-setup-selective"
+))]
 impl FaultCode {
     pub fn as_str(&self) -> &'static str {
         use FaultCode::*;
@@ -459,6 +524,11 @@ impl FaultCode {
     }
 }
 
+#[cfg(any(
+    feature = "cmd-get-values",
+    feature = "cmd-get-values-selective",
+    feature = "cmd-get-values-setup-selective"
+))]
 impl From<u8> for FaultCode {
     fn from(value: u8) -> Self {
         use FaultCode::*;
@@ -499,6 +569,7 @@ impl From<u8> for FaultCode {
     }
 }
 
+#[cfg(feature = "cmd-fw-version")]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[repr(u8)]
@@ -509,6 +580,7 @@ pub enum HwType {
     Unknown = 255,
 }
 
+#[cfg(feature = "cmd-fw-version")]
 impl From<u8> for HwType {
     fn from(value: u8) -> Self {
         match value {
@@ -520,6 +592,7 @@ impl From<u8> for HwType {
     }
 }
 
+#[cfg(feature = "cmd-fw-version")]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[repr(u8)]
@@ -530,6 +603,7 @@ pub enum QmlHw {
     Unknown = 255,
 }
 
+#[cfg(feature = "cmd-fw-version")]
 impl From<u8> for QmlHw {
     fn from(value: u8) -> Self {
         match value {
@@ -541,10 +615,12 @@ impl From<u8> for QmlHw {
     }
 }
 
+#[cfg(feature = "cmd-fw-version")]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct QmlAppFlags(u8);
 
+#[cfg(feature = "cmd-fw-version")]
 bitflags! {
     impl QmlAppFlags: u8 {
         const EMBEDDED = 1 << 0;
@@ -553,16 +629,19 @@ bitflags! {
     }
 }
 
+#[cfg(feature = "cmd-fw-version")]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct NrfFlags(u8);
 
+#[cfg(feature = "cmd-fw-version")]
 bitflags! {
     impl NrfFlags: u8 {
         const _ = !0;
     }
 }
 
+#[cfg(feature = "cmd-fw-version")]
 /// Firmware version data returned by the motor controller.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -583,6 +662,7 @@ pub struct FwVersion {
     pub hw_crc: u32,
 }
 
+#[cfg(feature = "cmd-fw-version")]
 impl FwVersion {
     pub fn hw_name(&self) -> Option<&str> {
         let cstr = CStr::from_bytes_until_nul(&self.hw_name).ok()?;
@@ -595,6 +675,7 @@ impl FwVersion {
     }
 }
 
+#[cfg(feature = "cmd-fw-info")]
 /// Firmware build information returned by the motor controller.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -606,6 +687,7 @@ pub struct FwInfo {
     pub user_commit_hash: [u8; FW_INFO_COMMIT_HASH_MAX_LEN],
 }
 
+#[cfg(feature = "cmd-fw-info")]
 impl FwInfo {
     pub fn commit_hash(&self) -> Option<&str> {
         let cstr = CStr::from_bytes_until_nul(&self.commit_hash).ok()?;
@@ -618,13 +700,14 @@ impl FwInfo {
     }
 }
 
+#[cfg(any(feature = "cmd-get-values", feature = "cmd-get-values-selective"))]
 /// Telemetry data returned by the motor controller.
 ///
 /// Contains temperatures, currents, voltages, rpm, and so on. Returned by
-/// [`Command::GetValues`] or [`Command::GetValuesSelective`].
+/// `Command::GetValues` or `Command::GetValuesSelective`.
 ///
-/// With [`Command::GetValuesSelective`], only the fields specified by the
-/// [`ValuesMask`] are populated; all others remain at their default.
+/// With `Command::GetValuesSelective`, only the fields specified by the
+/// `ValuesMask` are populated; all others remain at their default.
 #[derive(Debug, Copy, Clone, Default)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct Values {
@@ -654,6 +737,7 @@ pub struct Values {
     pub status: u8,
 }
 
+#[cfg(feature = "cmd-get-values-setup-selective")]
 /// Setup telemetry data returned by the motor controller in response to
 /// [`Command::GetValuesSetupSelective`].
 #[derive(Debug, Copy, Clone, Default)]
@@ -683,6 +767,7 @@ pub struct SetupValues {
     pub uptime_ms: u32,
 }
 
+#[cfg(feature = "cmd-get-stats")]
 /// Runtime statistics returned by the motor controller.
 #[derive(Debug, Copy, Clone, Default)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -708,47 +793,64 @@ pub struct Stats {
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub enum CommandReply {
     /// Firmware version in response to [`Command::FwVersion`].
+    #[cfg(feature = "cmd-fw-version")]
     FwVersion(FwVersion),
 
     /// Complete telemetry data in response to [`Command::GetValues`]. Contains
     /// all available sensor readings and status information.
+    #[cfg(feature = "cmd-get-values")]
     GetValues(Values),
 
     /// Selective telemetry data in response to [`Command::GetValuesSelective`].
     /// Contains only the data fields that were requested via the
     /// [`ValuesMask`]. Non-requested fields will have default values.
+    #[cfg(feature = "cmd-get-values-selective")]
     GetValuesSelective(Values),
 
     /// Setup-selective telemetry data in response to
     /// [`Command::GetValuesSetupSelective`].
+    #[cfg(feature = "cmd-get-values-setup-selective")]
     GetValuesSetupSelective(SetupValues),
 
     /// Selective statistics data in response to [`Command::GetStats`].
+    #[cfg(feature = "cmd-get-stats")]
     GetStats(Stats),
 
     /// Acknowledgement in response to [`Command::ResetStats`] with `ack=true`.
+    #[cfg(feature = "cmd-reset-stats")]
     ResetStats,
 
     /// Firmware build information in response to [`Command::FwInfo`].
+    #[cfg(feature = "cmd-fw-info")]
     FwInfo(FwInfo),
 }
 
 impl CommandReply {
     fn unpack_from(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
-        Ok(match unpacker.unpack_u8()?.try_into()? {
-            CommandId::FwVersion => Self::unpack_fw_version(unpacker)?,
-            CommandId::GetValues => Self::unpack_get_values(unpacker)?,
-            CommandId::GetValuesSelective => Self::unpack_get_values_selective(unpacker)?,
-            CommandId::GetValuesSetupSelective => {
-                Self::unpack_get_values_setup_selective(unpacker)?
+        match unpacker.unpack_u8()? {
+            #[cfg(feature = "cmd-fw-version")]
+            id if id == CommandId::FwVersion as u8 => Self::unpack_fw_version(unpacker),
+            #[cfg(feature = "cmd-get-values")]
+            id if id == CommandId::GetValues as u8 => Self::unpack_get_values(unpacker),
+            #[cfg(feature = "cmd-get-values-selective")]
+            id if id == CommandId::GetValuesSelective as u8 => {
+                Self::unpack_get_values_selective(unpacker)
             }
-            CommandId::GetStats => Self::unpack_get_stats(unpacker)?,
-            CommandId::ResetStats => Self::unpack_reset_stats(),
-            CommandId::FwInfo => Self::unpack_fw_info(unpacker)?,
-            id => return Err(DecodeError::UnknownPacket { id: id as u8 }),
-        })
+            #[cfg(feature = "cmd-get-values-setup-selective")]
+            id if id == CommandId::GetValuesSetupSelective as u8 => {
+                Self::unpack_get_values_setup_selective(unpacker)
+            }
+            #[cfg(feature = "cmd-get-stats")]
+            id if id == CommandId::GetStats as u8 => Self::unpack_get_stats(unpacker),
+            #[cfg(feature = "cmd-reset-stats")]
+            id if id == CommandId::ResetStats as u8 => Ok(Self::unpack_reset_stats()),
+            #[cfg(feature = "cmd-fw-info")]
+            id if id == CommandId::FwInfo as u8 => Self::unpack_fw_info(unpacker),
+            id => Err(DecodeError::UnknownPacket { id }),
+        }
     }
 
+    #[cfg(feature = "cmd-fw-version")]
     fn unpack_fw_version(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
         let fw_version = FwVersion {
             major: unpacker.unpack_u8()?,
@@ -769,6 +871,7 @@ impl CommandReply {
         Ok(CommandReply::FwVersion(fw_version))
     }
 
+    #[cfg(feature = "cmd-get-values")]
     fn unpack_get_values(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
         let values = Values {
             temp_mosfet: unpacker.unpack_f16(10.0)?,
@@ -799,6 +902,7 @@ impl CommandReply {
         Ok(CommandReply::GetValues(values))
     }
 
+    #[cfg(feature = "cmd-get-values-selective")]
     fn unpack_get_values_selective(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
         let mut values = Values::default();
         let mask = ValuesMask::from_bits_retain(unpacker.unpack_u32()?);
@@ -874,6 +978,7 @@ impl CommandReply {
         Ok(CommandReply::GetValuesSelective(values))
     }
 
+    #[cfg(feature = "cmd-get-values-setup-selective")]
     fn unpack_get_values_setup_selective(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
         let mut values = SetupValues::default();
         let mask = ValuesSetupMask::from_bits_retain(unpacker.unpack_u32()?);
@@ -948,6 +1053,7 @@ impl CommandReply {
         Ok(CommandReply::GetValuesSetupSelective(values))
     }
 
+    #[cfg(feature = "cmd-get-stats")]
     fn unpack_get_stats(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
         let mut stats = Stats::default();
         let mask = unpacker.unpack_u32()?;
@@ -988,10 +1094,12 @@ impl CommandReply {
         Ok(CommandReply::GetStats(stats))
     }
 
+    #[cfg(feature = "cmd-reset-stats")]
     fn unpack_reset_stats() -> Self {
         CommandReply::ResetStats
     }
 
+    #[cfg(feature = "cmd-fw-info")]
     fn unpack_fw_info(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
         let fw_info = FwInfo {
             major: unpacker.unpack_u8()?,
@@ -1012,6 +1120,8 @@ impl CommandReply {
 /// # Example
 ///
 ///  ```no_run
+/// # #[cfg(feature = "cmd-set-rpm")]
+/// # {
 ///  use vesc::Command;
 ///
 ///  let mut buf = [0u8; 64];
@@ -1019,6 +1129,7 @@ impl CommandReply {
 ///     Ok(len) => println!("encoded: {:?}", &buf[..len]),
 ///     _ => (),
 ///  }
+/// # }
 /// ```
 pub fn encode(command: Command, buf: &mut [u8]) -> Result<usize, EncodeError> {
     let mut packer = Packer::new(buf);
@@ -1032,6 +1143,49 @@ pub fn encode(command: Command, buf: &mut [u8]) -> Result<usize, EncodeError> {
     Ok(packer.pos)
 }
 
+/// A disabled reply can contain bytes that look like a frame header. Only
+/// skip the entire frame once its length, checksum and end marker agree.
+pub(crate) fn disabled_frame_len(buf: &[u8], id: u8) -> Result<usize, DecodeError> {
+    // An arbitrary unknown ID may be junk. Its length cannot be trusted.
+    if ![
+        CommandId::FwVersion,
+        CommandId::GetValues,
+        CommandId::GetValuesSelective,
+        CommandId::GetValuesSetupSelective,
+        CommandId::GetStats,
+        CommandId::ResetStats,
+        CommandId::FwInfo,
+    ]
+    .iter()
+    .any(|reply| *reply as u8 == id)
+    {
+        return Err(DecodeError::UnknownPacket { id });
+    }
+
+    let mut unpacker = Unpacker::new(buf);
+    unpacker.unpack_u8()?;
+    let payload_len = unpacker.unpack_u8()? as usize;
+    unpacker.consume(payload_len)?;
+    validate_footer(&mut unpacker)?;
+    Ok(unpacker.pos)
+}
+
+fn validate_footer(unpacker: &mut Unpacker) -> Result<(), DecodeError> {
+    let payload = &unpacker.buf[2..unpacker.pos];
+    let checksum_expected = unpacker.unpack_u16()?;
+    if unpacker.unpack_u8()? != FRAME_END {
+        return Err(DecodeError::InvalidFrame);
+    }
+    let checksum_actual = CRC16.checksum(payload);
+    if checksum_actual != checksum_expected {
+        return Err(DecodeError::ChecksumMismatch {
+            expected: checksum_expected,
+            actual: checksum_actual,
+        });
+    }
+    Ok(())
+}
+
 /// Decodes a [`CommandReply`] from a byte buffer.
 ///
 /// Returns the consumed number of bytes and decoded reply on success, or an
@@ -1040,6 +1194,8 @@ pub fn encode(command: Command, buf: &mut [u8]) -> Result<usize, EncodeError> {
 /// # Example
 ///
 /// ```no_run
+/// # #[cfg(feature = "cmd-get-values-selective")]
+/// # {
 /// use vesc::CommandReply;
 ///
 /// match vesc::decode(&[2, 7, 50, 0, 0, 1, 128, 0, 0, 4, 210, 1, 176, 254, 22, 3]) {
@@ -1049,6 +1205,7 @@ pub fn encode(command: Command, buf: &mut [u8]) -> Result<usize, EncodeError> {
 ///     }
 ///     _ => (),
 /// }
+/// # }
 /// ```
 pub fn decode(buf: &[u8]) -> Result<(usize, CommandReply), DecodeError> {
     let mut unpacker = Unpacker::new(buf);
@@ -1067,17 +1224,6 @@ pub fn decode(buf: &[u8]) -> Result<(usize, CommandReply), DecodeError> {
     if payload_len != unpacker.pos - (frame_start as usize) {
         return Err(DecodeError::InvalidFrame);
     }
-    let payload = &unpacker.buf[(frame_start as usize)..unpacker.pos];
-    let checksum_expected = unpacker.unpack_u16()?;
-    if unpacker.unpack_u8()? != FRAME_END {
-        return Err(DecodeError::InvalidFrame);
-    }
-    let checksum_actual = CRC16.checksum(payload);
-    if checksum_actual != checksum_expected {
-        return Err(DecodeError::ChecksumMismatch {
-            expected: checksum_expected,
-            actual: checksum_actual,
-        });
-    }
+    validate_footer(&mut unpacker)?;
     Ok((unpacker.pos, reply))
 }

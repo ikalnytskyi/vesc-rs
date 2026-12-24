@@ -10,6 +10,8 @@ pub struct Packer<'a> {
     pub pos: usize,
 }
 
+// Individual commands only use a subset of the wire primitives.
+#[allow(dead_code)]
 impl<'a> Packer<'a> {
     #[inline]
     pub fn new(buf: &'a mut [u8]) -> Self {
@@ -73,6 +75,8 @@ pub struct Unpacker<'a> {
     pub pos: usize,
 }
 
+// Individual commands only use a subset of the wire primitives.
+#[allow(dead_code)]
 impl<'a> Unpacker<'a> {
     #[inline]
     pub fn new(buf: &'a [u8]) -> Self {
@@ -138,7 +142,7 @@ impl<'a> Unpacker<'a> {
     }
 
     #[inline]
-    fn consume(&mut self, amount: usize) -> Result<&[u8], DecodeError> {
+    pub(crate) fn consume(&mut self, amount: usize) -> Result<&[u8], DecodeError> {
         if self.pos + amount > self.buf.len() {
             return Err(DecodeError::IncompleteData);
         }

@@ -82,6 +82,16 @@ impl<const BUFLEN: usize> core::iter::Iterator for Decoder<BUFLEN> {
                     self.rpos += consumed;
                     return Some(reply);
                 }
+                Err(DecodeError::UnknownPacket { id }) => {
+                    match crate::command::disabled_frame_len(&self.buf[self.rpos..self.wpos], id) {
+                        Ok(consumed) => {
+                            self.rpos += consumed;
+                            continue;
+                        }
+                        Err(DecodeError::IncompleteData) => return None,
+                        _ => (),
+                    }
+                }
                 Err(DecodeError::IncompleteData) => return None,
                 _ => (),
             }

@@ -1,7 +1,18 @@
+#![allow(unused_imports)]
+
 use googletest::prelude::*;
 
-use vesc::{self, Command, EncodeError, StatsMask, ValuesMask, ValuesSetupMask};
+#[cfg(feature = "cmd-set-rpm")]
+use vesc::EncodeError;
+#[cfg(feature = "cmd-get-stats")]
+use vesc::StatsMask;
+#[cfg(feature = "cmd-get-values-selective")]
+use vesc::ValuesMask;
+#[cfg(feature = "cmd-get-values-setup-selective")]
+use vesc::ValuesSetupMask;
+use vesc::{self, Command};
 
+#[cfg(feature = "cmd-fw-version")]
 #[test]
 fn encode_fw_version() {
     let mut buf = [0u8; 16];
@@ -10,6 +21,7 @@ fn encode_fw_version() {
     assert_that!(buf[..size], eq([2, 1, 0, 0, 0, 3]));
 }
 
+#[cfg(feature = "cmd-fw-info")]
 #[test]
 fn encode_fw_info() {
     let mut buf = [0u8; 16];
@@ -18,6 +30,7 @@ fn encode_fw_info() {
     assert_that!(buf[..size], eq([2, 1, 157, 82, 20, 3]));
 }
 
+#[cfg(feature = "cmd-get-values")]
 #[test]
 fn encode_get_values() {
     let mut buf = [0u8; 16];
@@ -26,6 +39,7 @@ fn encode_get_values() {
     assert_that!(buf[..size], eq([2, 1, 4, 64, 132, 3]));
 }
 
+#[cfg(feature = "cmd-set-duty")]
 #[test]
 fn encode_set_duty() {
     let mut buf = [0u8; 16];
@@ -46,6 +60,7 @@ fn encode_set_duty() {
     assert_that!(buf[..size], eq([2, 5, 5, 255, 255, 32, 221, 187, 161, 3]));
 }
 
+#[cfg(feature = "cmd-set-current")]
 #[test]
 fn encode_set_current() {
     let mut buf = [0u8; 16];
@@ -66,6 +81,7 @@ fn encode_set_current() {
     assert_that!(buf[..size], eq([2, 5, 6, 255, 255, 32, 221, 85, 115, 3]));
 }
 
+#[cfg(feature = "cmd-set-current-rel")]
 #[test]
 fn encode_set_current_rel() {
     let mut buf = [0u8; 16];
@@ -80,6 +96,7 @@ fn encode_set_current_rel() {
     assert_that!(buf[..size], eq([2, 5, 84, 255, 254, 121, 96, 241, 163, 3]));
 }
 
+#[cfg(feature = "cmd-set-current-brake")]
 #[test]
 fn encode_set_current_brake() {
     let mut buf = [0u8; 16];
@@ -100,6 +117,7 @@ fn encode_set_current_brake() {
     assert_that!(buf[..size], eq([2, 5, 7, 255, 255, 32, 221, 255, 34, 3]));
 }
 
+#[cfg(feature = "cmd-set-rpm")]
 #[test]
 fn encode_set_rpm() {
     let mut buf = [0u8; 16];
@@ -120,6 +138,7 @@ fn encode_set_rpm() {
     assert_that!(buf[..size], eq([2, 5, 8, 255, 255, 251, 46, 140, 122, 3]));
 }
 
+#[cfg(feature = "cmd-set-pos")]
 #[test]
 fn encode_set_pos() {
     let mut buf = [0u8; 16];
@@ -140,6 +159,7 @@ fn encode_set_pos() {
     assert_that!(buf[..size], eq([2, 5, 9, 255, 254, 29, 248, 0, 180, 3]));
 }
 
+#[cfg(feature = "cmd-set-handbrake")]
 #[test]
 fn encode_set_handbrake() {
     let mut buf = [0u8; 16];
@@ -160,6 +180,7 @@ fn encode_set_handbrake() {
     assert_that!(buf[..size], eq([2, 5, 10, 255, 255, 235, 176, 169, 253, 3]));
 }
 
+#[cfg(feature = "cmd-set-servo-pos")]
 #[test]
 fn encode_set_servo_pos() {
     let mut buf = [0u8; 16];
@@ -174,6 +195,7 @@ fn encode_set_servo_pos() {
     assert_that!(buf[..size], eq([2, 3, 12, 3, 232, 92, 20, 3]));
 }
 
+#[cfg(feature = "cmd-alive")]
 #[test]
 fn encode_alive() {
     let mut buf = [0u8; 16];
@@ -182,6 +204,7 @@ fn encode_alive() {
     assert_that!(buf[..size], eq([2, 1, 30, 243, 255, 3]));
 }
 
+#[cfg(feature = "cmd-reboot")]
 #[test]
 fn encode_reboot() {
     let mut buf = [0u8; 16];
@@ -190,6 +213,11 @@ fn encode_reboot() {
     assert_that!(buf[..size], eq([2, 1, 29, 195, 156, 3]));
 }
 
+#[cfg(all(
+    feature = "cmd-forward-can",
+    feature = "cmd-set-rpm",
+    feature = "cmd-set-current"
+))]
 #[test]
 fn encode_forward_can() {
     let mut buf = [0u8; 16];
@@ -203,6 +231,7 @@ fn encode_forward_can() {
     assert_that!(buf[..size], eq([2, 7, 34, 7, 6, 0, 0, 223, 35, 26, 201, 3]));
 }
 
+#[cfg(feature = "cmd-get-values-selective")]
 #[test]
 fn encode_get_values_selective() {
     let mut buf = [0u8; 16];
@@ -224,6 +253,7 @@ fn encode_get_values_selective() {
     assert_that!(buf[..size], eq([2, 5, 50, 0, 2, 8, 128, 62, 44, 3]));
 }
 
+#[cfg(feature = "cmd-get-values-setup-selective")]
 #[test]
 fn encode_get_values_setup_selective() {
     let mut buf = [0u8; 16];
@@ -233,6 +263,7 @@ fn encode_get_values_setup_selective() {
     assert_that!(buf[..size], eq([2, 5, 51, 0, 16, 0, 0, 161, 95, 3]));
 }
 
+#[cfg(feature = "cmd-set-odometer")]
 #[test]
 fn encode_set_odometer() {
     let mut buf = [0u8; 16];
@@ -250,6 +281,7 @@ fn encode_set_odometer() {
     assert_that!(buf[..size], eq([2, 5, 110, 255, 255, 255, 255, 79, 187, 3]));
 }
 
+#[cfg(feature = "cmd-get-stats")]
 #[test]
 fn encode_get_stats() {
     let mut buf = [0u8; 16];
@@ -267,6 +299,7 @@ fn encode_get_stats() {
     assert_that!(buf[..size], eq([2, 3, 128, 6, 1, 129, 221, 3]));
 }
 
+#[cfg(feature = "cmd-reset-stats")]
 #[test]
 fn encode_reset_stats() {
     let mut buf = [0u8; 16];
@@ -278,6 +311,7 @@ fn encode_reset_stats() {
     assert_that!(buf[..size], eq([2, 2, 129, 1, 56, 136, 3]));
 }
 
+#[cfg(feature = "cmd-shutdown")]
 #[test]
 fn encode_shutdown() {
     let mut buf = [0u8; 16];
@@ -292,6 +326,7 @@ fn encode_shutdown() {
     assert_that!(buf[..size], eq([2, 3, 156, 1, 1, 46, 72, 3]));
 }
 
+#[cfg(feature = "cmd-motor-estop")]
 #[test]
 fn encode_motor_estop() {
     let mut buf = [0u8; 16];
@@ -303,6 +338,7 @@ fn encode_motor_estop() {
     assert_that!(buf[..size], eq([2, 3, 159, 3, 232, 125, 125, 3]));
 }
 
+#[cfg(feature = "cmd-set-rpm")]
 #[test]
 fn encode_buf_perfect_fit() {
     let mut buf = [0u8; 10];
@@ -312,6 +348,7 @@ fn encode_buf_perfect_fit() {
     assert_that!(buf[..size], eq([2, 5, 8, 0, 0, 0, 0, 2, 45, 3]));
 }
 
+#[cfg(feature = "cmd-set-rpm")]
 #[test]
 fn encode_buffer_too_small() {
     for n in 0..10 {
