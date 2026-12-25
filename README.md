@@ -57,31 +57,77 @@ application that needs to communicate with VESC motor controllers.
 
 ## Installation
 
-Add this to your Cargo.toml:
+Version 0.5.0 is unreleased. To try the examples below, use a local checkout
+in your `Cargo.toml`.
 
-```rust
+```toml
 [dependencies]
-vesc = "0.4"
+vesc = { path = "../vesc-rs" }
 ```
 
 ## Usage
 
-```rust
-let mut buf = [0u8; 16];
-let size = vesc::encode(Command::SetRpm(5000), &mut buf).unwrap();
-tx.write_all(&buf[..size]).unwrap();
-```
+### Encoding a command
+
+`vesc::encode` writes the command to a buffer and returns the number of bytes
+written.
 
 ```rust
-let mut decoder = Decoder::default();
+use vesc::Command;
+
+let mut buf = [0u8; 16];
+let size = vesc::encode(Command::SetRpm(5000), &mut buf).unwrap();
+println!("{:?}", &buf[..size]);
+```
+
+### Decoding a reply
+
+`vesc::decode` decodes one reply. The buffer must contain exactly one packet;
+use `Reader` when decoding a stream.
+
+```rust
+use vesc::CommandReply;
+
+let bytes = [2, 11, 50, 0, 0, 1, 128, 0, 0, 4, 210, 1, 176, 230, 49, 3];
+let reply = vesc::decode(&bytes).unwrap();
+
+if let CommandReply::GetValuesSelective(values) = reply {
+    println!("{} RPM, {} V", values.rpm, values.voltage_in);
+}
+```
+
+### Decoding a stream
+
+Use `Reader` to decode a stream. Feed it bytes as they arrive and iterate over
+the packets it finds.
+
+`feed` returns the number of bytes it accepted. If the whole chunk doesn't fit
+in the reader's buffer, iterate over `reader.packets()` to free space, then
+feed the remaining bytes before reading more.
+
+```rust
+use std::io::Read;
+use vesc::{CommandReply, Reader};
+
+let mut reader = Reader::default();
 let mut buf = [0u8; 512];
 
 loop {
-    let size = rx.read(&mut buf).unwrap()
-    decoder.feed(&buf[..size]).unwrap();
+    let size = rx.read(&mut buf).unwrap();
+    let mut chunk = &buf[..size];
 
-    for reply in self.decoder.by_ref() {
-        // process `reply`
+    while !chunk.is_empty() {
+        let consumed = reader.feed(chunk);
+        chunk = &chunk[consumed..];
+
+        for packet in reader.packets() {
+            match packet.decode() {
+                Ok(CommandReply::GetValuesSelective(values)) => {
+                    println!("{} RPM, {} V", values.rpm, values.voltage_in);
+                }
+                _ => (),
+            }
+        }
     }
 }
 ```

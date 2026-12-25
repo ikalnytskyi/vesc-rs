@@ -2,10 +2,7 @@ use bitflags::bitflags;
 use core::ffi::CStr;
 
 use super::packer::{Packer, Unpacker};
-
-const CRC16: crc::Crc<u16> = crc::Crc::<u16>::new(&crc::CRC_16_XMODEM);
-const FRAME_END: u8 = 3;
-const FRAME_START_SHORT: u8 = 2;
+use super::packet::Packet;
 
 // The VESC firmware caps the FwVersion payload at 65 bytes.
 // This decoder allows each name buffer to hold up to 39 bytes (including NUL).
@@ -20,24 +17,39 @@ const FW_INFO_COMMIT_HASH_MAX_LEN: usize = 47;
 pub enum EncodeError {
     #[error("the output buffer provided for encoding is too small")]
     BufferTooSmall,
+
+    #[error("the payload is too long for a packet")]
+    PayloadTooLong,
 }
 
-/// Errors that can occur during command reply decoding.
+/// Errors from validating a packet or decoding its reply.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[non_exhaustive]
 pub enum DecodeError {
-    #[error("the input buffer for decoding does not contain enough data for a complete frame")]
-    IncompleteData,
+    #[error("the input buffer for decoding does not contain enough data for a complete packet")]
+    IncompletePacket,
+
+    #[error("the packet starts with an invalid start byte")]
+    InvalidStartByte,
+
+    #[error("the packet ends with an invalid stop byte")]
+    InvalidStopByte,
+
+    #[error("the packet declares an invalid payload length")]
+    InvalidPayloadLength,
+
+    #[error("the payload does not match the expected reply layout")]
+    InvalidPayloadLayout,
 
     #[error("checksum mismatch: expected 0x{expected:X}, but found 0x{actual:X}")]
     ChecksumMismatch { expected: u16, actual: u16 },
 
-    #[error("unrecognized or unsupported packet: {id}")]
-    UnknownPacket { id: u8 },
+    #[error("the input contains bytes after the packet")]
+    TrailingBytes,
 
-    #[error("the frame structure is frame")]
-    InvalidFrame,
+    #[error("unsupported packet ID: {id}")]
+    UnknownPacket { id: u8 },
 }
 
 #[repr(u8)]
@@ -256,14 +268,10 @@ pub enum Command<'a> {
         #[cfg_attr(feature = "defmt", defmt(Debug2Format))] &'a Command<'a>,
     ),
 
-    /// Requests a subset of telemetry data specified by a [`ValuesMask`]
-    /// bitmask. Using a mask reduces communication overhead and processing time
-    /// compared to [`GetValues`], making it more efficient when only selected
-    /// data fields are needed.
+    /// Requests the telemetry fields selected by [`ValuesMask`].
     GetValuesSelective(ValuesMask),
 
-    /// Requests setup telemetry fields specified by a [`ValuesSetupMask`]
-    /// bitmask using the setup-selective packet format.
+    /// Requests the setup telemetry fields selected by [`ValuesSetupMask`].
     GetValuesSetupSelective(ValuesSetupMask),
 
     /// Sets motor current as a relative normalized value.
@@ -289,7 +297,7 @@ pub enum Command<'a> {
 }
 
 impl<'a> Command<'a> {
-    fn pack_into(&self, packer: &mut Packer) -> Result<(), EncodeError> {
+    pub(crate) fn pack_into(&self, packer: &mut Packer) -> Result<(), EncodeError> {
         match self {
             Self::FwVersion => {
                 packer.pack_u8(PacketId::FwVersion as u8)?;
@@ -734,7 +742,7 @@ pub enum CommandReply {
 }
 
 impl CommandReply {
-    fn unpack_from(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
+    pub(crate) fn unpack_from(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
         Ok(match unpacker.unpack_u8()?.try_into()? {
             PacketId::FwVersion => Self::unpack_fw_version(unpacker)?,
             PacketId::GetValues => Self::unpack_get_values(unpacker)?,
@@ -1002,80 +1010,42 @@ impl CommandReply {
     }
 }
 
-/// Encodes a [`Command`] into a byte buffer.
+/// Encodes a [`Command`] into `buf` and returns the number of bytes written.
 ///
-/// Writes the encoded frame to `buf`. Returns the number of bytes written on
-/// success, or an error if encoding fails.
+/// # Errors
+///
+/// See [`Packet::encode`] for buffer and payload size limits.
 ///
 /// # Example
 ///
-///  ```no_run
-///  use vesc::Command;
+/// ```
+/// use vesc::{Command, EncodeError};
 ///
-///  let mut buf = [0u8; 64];
-///  match vesc::encode(Command::SetRpm(1500), &mut buf) {
-///     Ok(len) => println!("encoded: {:?}", &buf[..len]),
-///     _ => (),
-///  }
+/// let mut buf = [0u8; 64];
+/// let len = vesc::encode(Command::SetRpm(1500), &mut buf)?;
+/// assert_eq!(&buf[..len], &[2, 5, 8, 0, 0, 5, 220, 247, 41, 3]);
+/// # Ok::<(), EncodeError>(())
 /// ```
 pub fn encode(command: Command, buf: &mut [u8]) -> Result<usize, EncodeError> {
-    let mut packer = Packer::new(buf);
-    packer.pack_u8(FRAME_START_SHORT)?;
-    packer.pack_u8(0)?;
-    command.pack_into(&mut packer)?;
-    let payload_len = packer.pos - 2;
-    packer.buf[1] = payload_len as u8;
-    packer.pack_u16(CRC16.checksum(&packer.buf[2..2 + payload_len]))?;
-    packer.pack_u8(FRAME_END)?;
-    Ok(packer.pos)
+    Ok(Packet::encode(command, buf)?.as_bytes().len())
 }
 
-/// Decodes a [`CommandReply`] from a byte buffer.
+/// Decodes a reply from `buf`, which must contain exactly one packet.
 ///
-/// Returns the consumed number of bytes and decoded reply on success, or an
-/// error if the frame is invalid.
+/// # Errors
+///
+/// Returns the errors described by [`Packet::from_bytes`] and [`Packet::decode`].
 ///
 /// # Example
 ///
-/// ```no_run
-/// use vesc::CommandReply;
-///
-/// match vesc::decode(&[2, 7, 50, 0, 0, 1, 128, 0, 0, 4, 210, 1, 176, 254, 22, 3]) {
-///     Ok((_, CommandReply::GetValuesSelective(values))) => {
-///         let rpm = values.rpm;
-///         let voltage_in = values.voltage_in;
-///     }
-///     _ => (),
-/// }
 /// ```
-pub fn decode(buf: &[u8]) -> Result<(usize, CommandReply), DecodeError> {
-    let mut unpacker = Unpacker::new(buf);
-
-    let frame_start = unpacker.unpack_u8()?;
-    if frame_start != FRAME_START_SHORT {
-        return Err(DecodeError::InvalidFrame);
-    }
-    let payload_len = unpacker.unpack_u8()? as usize;
-    let reply = CommandReply::unpack_from(&mut unpacker)?;
-
-    // Knowing the payload length upfront isn't strictly necessary here, but it
-    // provides an extra validation step: we can confirm that the frame is
-    // well-formed and report an error if the declared length doesn't match the
-    // actual payload length.
-    if payload_len != unpacker.pos - (frame_start as usize) {
-        return Err(DecodeError::InvalidFrame);
-    }
-    let payload = &unpacker.buf[(frame_start as usize)..unpacker.pos];
-    let checksum_expected = unpacker.unpack_u16()?;
-    if unpacker.unpack_u8()? != FRAME_END {
-        return Err(DecodeError::InvalidFrame);
-    }
-    let checksum_actual = CRC16.checksum(payload);
-    if checksum_actual != checksum_expected {
-        return Err(DecodeError::ChecksumMismatch {
-            expected: checksum_expected,
-            actual: checksum_actual,
-        });
-    }
-    Ok((unpacker.pos, reply))
+/// use vesc::{CommandReply, DecodeError};
+///
+/// let bytes = [2, 1, 129, 129, 169, 3];
+/// let reply = vesc::decode(&bytes)?;
+/// assert!(matches!(reply, CommandReply::ResetStats));
+/// # Ok::<(), DecodeError>(())
+/// ```
+pub fn decode(buf: &[u8]) -> Result<CommandReply, DecodeError> {
+    Packet::from_bytes(buf)?.decode()
 }
