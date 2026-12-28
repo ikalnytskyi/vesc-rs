@@ -39,7 +39,7 @@ application that needs to communicate with VESC motor controllers.
 | `157`      | `FwInfo`                          | ✅     |
 | `159`      | `MotorEstop`                      | ✅     |
 
-## Supported command replies
+## Supported replies
 
 > [!NOTE]
 >
@@ -86,12 +86,12 @@ println!("{:?}", &buf[..size]);
 use `Reader` when decoding a stream.
 
 ```rust
-use vesc::CommandReply;
+use vesc::Reply;
 
 let bytes = [2, 11, 50, 0, 0, 1, 128, 0, 0, 4, 210, 1, 176, 230, 49, 3];
 let reply = vesc::decode(&bytes).unwrap();
 
-if let CommandReply::GetValuesSelective(values) = reply {
+if let Reply::GetValuesSelective(values) = reply {
     println!("{} RPM, {} V", values.rpm, values.voltage_in);
 }
 ```
@@ -107,7 +107,7 @@ feed the remaining bytes before reading more.
 
 ```rust
 use std::io::Read;
-use vesc::{CommandReply, Reader};
+use vesc::{Reply, Reader};
 
 let mut reader = Reader::default();
 let mut buf = [0u8; 512];
@@ -122,7 +122,7 @@ loop {
 
         for packet in reader.packets() {
             match packet.decode() {
-                Ok(CommandReply::GetValuesSelective(values)) => {
+                Ok(Reply::GetValuesSelective(values)) => {
                     println!("{} RPM, {} V", values.rpm, values.voltage_in);
                 }
                 _ => (),

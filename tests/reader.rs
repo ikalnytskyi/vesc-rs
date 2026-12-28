@@ -1,6 +1,6 @@
 use core::iter::FusedIterator;
 use googletest::prelude::*;
-use vesc::{CommandReply, DecodeError, FaultCode, Packet, Reader, Values};
+use vesc::{DecodeError, FaultCode, Packet, Reader, Reply, Values};
 
 #[test]
 fn reader_new_in_const_context() {
@@ -147,7 +147,7 @@ fn reader_decodes_single_packet() {
 
     let mut reader = Reader::default();
     reader.feed(&input);
-    let expected = ok(pat!(&CommandReply::GetValuesSelective(pat!(Values {
+    let expected = ok(pat!(&Reply::GetValuesSelective(pat!(Values {
         avg_current_input: approx_eq(0.04),
         rpm: approx_eq(989.0),
         voltage_in: approx_eq(37.5),
