@@ -8,16 +8,7 @@ application that needs to communicate with VESC motor controllers.
 
 ## Supported commands
 
-> [!NOTE]
->
-> If you find a missing command, feel free to contribute! Adding a new command
-> should be relatively easy. Just follow the well-established pattern (see
-> commits [`b0287c7`] and [`1049f10`] for reference).
->
-> [`b0287c7`]: https://github.com/ikalnytskyi/vesc-rs/commit/b0287c7
-> [`1049f10`]: https://github.com/ikalnytskyi/vesc-rs/commit/1049f10
-
-| Command ID | Command Name                      | Status |
+| Packet ID  | Command Name                      | Status |
 |:----------:|-----------------------------------|--------|
 | `0`        | `FwVersion`                       | ✅     |
 | `4`        | `GetValues`                       | ✅     |
@@ -32,6 +23,8 @@ application that needs to communicate with VESC motor controllers.
 | `30`       | `Alive`                           | ✅     |
 | `34`       | `ForwardCan`                      | ✅     |
 | `50`       | `GetValuesSelective`              | ✅     |
+| `51`       | `GetValuesSetupSelective`         | ✅     |
+| `84`       | `SetCurrentRel`                   | ✅     |
 | `110`      | `SetOdometer`                     | ✅     |
 | `128`      | `GetStats`                        | ✅     |
 | `129`      | `ResetStats`                      | ✅     |
@@ -46,11 +39,12 @@ application that needs to communicate with VESC motor controllers.
 > Many commands have no replies, so this list need not mirror the supported
 > commands.
 
-| Command ID | Command Name                      | Status |
+| Packet ID  | Reply Name                        | Status |
 |------------|-----------------------------------|--------|
 | `0`        | `FwVersion`                       | ✅     |
 | `4`        | `GetValues`                       | ✅     |
 | `50`       | `GetValuesSelective`              | ✅     |
+| `51`       | `GetValuesSetupSelective`         | ✅     |
 | `128`      | `GetStats`                        | ✅     |
 | `129`      | `ResetStats`                      | ✅     |
 | `157`      | `FwInfo`                          | ✅     |
