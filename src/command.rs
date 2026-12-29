@@ -41,7 +41,7 @@ pub enum DecodeError {
 }
 
 #[repr(u8)]
-enum CommandId {
+enum PacketId {
     FwVersion = 0,
     GetValues = 4,
     SetDuty = 5,
@@ -65,34 +65,34 @@ enum CommandId {
     MotorEstop = 159,
 }
 
-impl TryFrom<u8> for CommandId {
+impl TryFrom<u8> for PacketId {
     type Error = DecodeError;
 
     fn try_from(value: u8) -> Result<Self, Self::Error> {
         match value {
-            id if id == CommandId::FwVersion as u8 => Ok(CommandId::FwVersion),
-            id if id == CommandId::GetValues as u8 => Ok(CommandId::GetValues),
-            id if id == CommandId::SetDuty as u8 => Ok(CommandId::SetDuty),
-            id if id == CommandId::SetCurrent as u8 => Ok(CommandId::SetCurrent),
-            id if id == CommandId::SetCurrentBrake as u8 => Ok(CommandId::SetCurrentBrake),
-            id if id == CommandId::SetRpm as u8 => Ok(CommandId::SetRpm),
-            id if id == CommandId::SetPos as u8 => Ok(CommandId::SetPos),
-            id if id == CommandId::SetHandbrake as u8 => Ok(CommandId::SetHandbrake),
-            id if id == CommandId::SetServoPos as u8 => Ok(CommandId::SetServoPos),
-            id if id == CommandId::Reboot as u8 => Ok(CommandId::Reboot),
-            id if id == CommandId::Alive as u8 => Ok(CommandId::Alive),
-            id if id == CommandId::ForwardCan as u8 => Ok(CommandId::ForwardCan),
-            id if id == CommandId::GetValuesSelective as u8 => Ok(CommandId::GetValuesSelective),
-            id if id == CommandId::GetValuesSetupSelective as u8 => {
-                Ok(CommandId::GetValuesSetupSelective)
+            id if id == PacketId::FwVersion as u8 => Ok(PacketId::FwVersion),
+            id if id == PacketId::GetValues as u8 => Ok(PacketId::GetValues),
+            id if id == PacketId::SetDuty as u8 => Ok(PacketId::SetDuty),
+            id if id == PacketId::SetCurrent as u8 => Ok(PacketId::SetCurrent),
+            id if id == PacketId::SetCurrentBrake as u8 => Ok(PacketId::SetCurrentBrake),
+            id if id == PacketId::SetRpm as u8 => Ok(PacketId::SetRpm),
+            id if id == PacketId::SetPos as u8 => Ok(PacketId::SetPos),
+            id if id == PacketId::SetHandbrake as u8 => Ok(PacketId::SetHandbrake),
+            id if id == PacketId::SetServoPos as u8 => Ok(PacketId::SetServoPos),
+            id if id == PacketId::Reboot as u8 => Ok(PacketId::Reboot),
+            id if id == PacketId::Alive as u8 => Ok(PacketId::Alive),
+            id if id == PacketId::ForwardCan as u8 => Ok(PacketId::ForwardCan),
+            id if id == PacketId::GetValuesSelective as u8 => Ok(PacketId::GetValuesSelective),
+            id if id == PacketId::GetValuesSetupSelective as u8 => {
+                Ok(PacketId::GetValuesSetupSelective)
             }
-            id if id == CommandId::SetCurrentRel as u8 => Ok(CommandId::SetCurrentRel),
-            id if id == CommandId::SetOdometer as u8 => Ok(CommandId::SetOdometer),
-            id if id == CommandId::GetStats as u8 => Ok(CommandId::GetStats),
-            id if id == CommandId::ResetStats as u8 => Ok(CommandId::ResetStats),
-            id if id == CommandId::Shutdown as u8 => Ok(CommandId::Shutdown),
-            id if id == CommandId::FwInfo as u8 => Ok(CommandId::FwInfo),
-            id if id == CommandId::MotorEstop as u8 => Ok(CommandId::MotorEstop),
+            id if id == PacketId::SetCurrentRel as u8 => Ok(PacketId::SetCurrentRel),
+            id if id == PacketId::SetOdometer as u8 => Ok(PacketId::SetOdometer),
+            id if id == PacketId::GetStats as u8 => Ok(PacketId::GetStats),
+            id if id == PacketId::ResetStats as u8 => Ok(PacketId::ResetStats),
+            id if id == PacketId::Shutdown as u8 => Ok(PacketId::Shutdown),
+            id if id == PacketId::FwInfo as u8 => Ok(PacketId::FwInfo),
+            id if id == PacketId::MotorEstop as u8 => Ok(PacketId::MotorEstop),
             id => Err(DecodeError::UnknownPacket { id }),
         }
     }
@@ -292,84 +292,84 @@ impl<'a> Command<'a> {
     fn pack_into(&self, packer: &mut Packer) -> Result<(), EncodeError> {
         match self {
             Self::FwVersion => {
-                packer.pack_u8(CommandId::FwVersion as u8)?;
+                packer.pack_u8(PacketId::FwVersion as u8)?;
             }
             Self::GetValues => {
-                packer.pack_u8(CommandId::GetValues as u8)?;
+                packer.pack_u8(PacketId::GetValues as u8)?;
             }
             Self::SetDuty(duty) => {
-                packer.pack_u8(CommandId::SetDuty as u8)?;
+                packer.pack_u8(PacketId::SetDuty as u8)?;
                 packer.pack_f32(*duty, 100000.0)?;
             }
             Self::SetCurrent(current) => {
-                packer.pack_u8(CommandId::SetCurrent as u8)?;
+                packer.pack_u8(PacketId::SetCurrent as u8)?;
                 packer.pack_f32(*current, 1000.0)?;
             }
             Self::SetCurrentBrake(current) => {
-                packer.pack_u8(CommandId::SetCurrentBrake as u8)?;
+                packer.pack_u8(PacketId::SetCurrentBrake as u8)?;
                 packer.pack_f32(*current, 1000.0)?;
             }
             Self::SetRpm(rpm) => {
-                packer.pack_u8(CommandId::SetRpm as u8)?;
+                packer.pack_u8(PacketId::SetRpm as u8)?;
                 packer.pack_i32(*rpm)?;
             }
             Self::SetPos(pos) => {
-                packer.pack_u8(CommandId::SetPos as u8)?;
+                packer.pack_u8(PacketId::SetPos as u8)?;
                 packer.pack_f32(*pos, 1000000.0)?;
             }
             Self::SetHandbrake(current) => {
-                packer.pack_u8(CommandId::SetHandbrake as u8)?;
+                packer.pack_u8(PacketId::SetHandbrake as u8)?;
                 packer.pack_f32(*current, 1000.0)?;
             }
             Self::SetServoPos(pos) => {
-                packer.pack_u8(CommandId::SetServoPos as u8)?;
+                packer.pack_u8(PacketId::SetServoPos as u8)?;
                 packer.pack_f16(*pos, 1000.0)?;
             }
             Self::Reboot => {
-                packer.pack_u8(CommandId::Reboot as u8)?;
+                packer.pack_u8(PacketId::Reboot as u8)?;
             }
             Self::Alive => {
-                packer.pack_u8(CommandId::Alive as u8)?;
+                packer.pack_u8(PacketId::Alive as u8)?;
             }
             Self::ForwardCan(controller_id, command) => {
-                packer.pack_u8(CommandId::ForwardCan as u8)?;
+                packer.pack_u8(PacketId::ForwardCan as u8)?;
                 packer.pack_u8(*controller_id)?;
                 command.pack_into(packer)?;
             }
             Self::GetValuesSelective(mask) => {
-                packer.pack_u8(CommandId::GetValuesSelective as u8)?;
+                packer.pack_u8(PacketId::GetValuesSelective as u8)?;
                 packer.pack_u32(mask.bits())?;
             }
             Self::GetValuesSetupSelective(mask) => {
-                packer.pack_u8(CommandId::GetValuesSetupSelective as u8)?;
+                packer.pack_u8(PacketId::GetValuesSetupSelective as u8)?;
                 packer.pack_u32(mask.bits())?;
             }
             Self::SetCurrentRel(current_rel) => {
-                packer.pack_u8(CommandId::SetCurrentRel as u8)?;
+                packer.pack_u8(PacketId::SetCurrentRel as u8)?;
                 packer.pack_f32(*current_rel, 100000.0)?;
             }
             Self::SetOdometer(odometer) => {
-                packer.pack_u8(CommandId::SetOdometer as u8)?;
+                packer.pack_u8(PacketId::SetOdometer as u8)?;
                 packer.pack_u32(*odometer)?;
             }
             Self::GetStats(mask) => {
-                packer.pack_u8(CommandId::GetStats as u8)?;
+                packer.pack_u8(PacketId::GetStats as u8)?;
                 packer.pack_u16(mask.bits())?;
             }
             Self::ResetStats(ack) => {
-                packer.pack_u8(CommandId::ResetStats as u8)?;
+                packer.pack_u8(PacketId::ResetStats as u8)?;
                 packer.pack_u8(*ack as u8)?;
             }
             Self::Shutdown(force, restart) => {
-                packer.pack_u8(CommandId::Shutdown as u8)?;
+                packer.pack_u8(PacketId::Shutdown as u8)?;
                 packer.pack_u8(*force as u8)?;
                 packer.pack_u8(*restart as u8)?;
             }
             Self::FwInfo => {
-                packer.pack_u8(CommandId::FwInfo as u8)?;
+                packer.pack_u8(PacketId::FwInfo as u8)?;
             }
             Self::MotorEstop(ignore_time_ms) => {
-                packer.pack_u8(CommandId::MotorEstop as u8)?;
+                packer.pack_u8(PacketId::MotorEstop as u8)?;
                 packer.pack_u16(*ignore_time_ms)?;
             }
         }
@@ -736,15 +736,13 @@ pub enum CommandReply {
 impl CommandReply {
     fn unpack_from(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
         Ok(match unpacker.unpack_u8()?.try_into()? {
-            CommandId::FwVersion => Self::unpack_fw_version(unpacker)?,
-            CommandId::GetValues => Self::unpack_get_values(unpacker)?,
-            CommandId::GetValuesSelective => Self::unpack_get_values_selective(unpacker)?,
-            CommandId::GetValuesSetupSelective => {
-                Self::unpack_get_values_setup_selective(unpacker)?
-            }
-            CommandId::GetStats => Self::unpack_get_stats(unpacker)?,
-            CommandId::ResetStats => Self::unpack_reset_stats(),
-            CommandId::FwInfo => Self::unpack_fw_info(unpacker)?,
+            PacketId::FwVersion => Self::unpack_fw_version(unpacker)?,
+            PacketId::GetValues => Self::unpack_get_values(unpacker)?,
+            PacketId::GetValuesSelective => Self::unpack_get_values_selective(unpacker)?,
+            PacketId::GetValuesSetupSelective => Self::unpack_get_values_setup_selective(unpacker)?,
+            PacketId::GetStats => Self::unpack_get_stats(unpacker)?,
+            PacketId::ResetStats => Self::unpack_reset_stats(),
+            PacketId::FwInfo => Self::unpack_fw_info(unpacker)?,
             id => return Err(DecodeError::UnknownPacket { id: id as u8 }),
         })
     }
