@@ -1,6 +1,6 @@
 use core::iter::FusedIterator;
 
-use crate::packer::{Packer, Unpacker};
+use crate::wire::{Decoder, Encoder};
 use crate::{Command, DecodeError, EncodeError, Reply};
 
 const CRC16: crc::Crc<u16> = crc::Crc::<u16>::new(&crc::CRC_16_XMODEM);
@@ -80,17 +80,17 @@ impl<'a> Packet<'a> {
     /// Returns [`EncodeError::BufferTooSmall`] if the packet exceeds the buffer
     /// capacity or [`EncodeError::PayloadTooLong`] if the payload exceeds 255 bytes.
     pub fn encode(command: Command, buf: &'a mut [u8]) -> Result<Self, EncodeError> {
-        let mut packer = Packer::new(buf);
-        packer.pack_u8(PACKET_START_SHORT)?;
-        packer.pack_u8(0)?;
-        command.pack_into(&mut packer)?;
+        let mut encoder = Encoder::new(buf);
+        encoder.append_u8(PACKET_START_SHORT)?;
+        encoder.append_u8(0)?;
+        encoder.append_command(&command)?;
 
-        let payload_len = packer.pos - 2;
-        packer.buf[1] = u8::try_from(payload_len).map_err(|_| EncodeError::PayloadTooLong)?;
-        packer.pack_u16(CRC16.checksum(&packer.buf[2..2 + payload_len]))?;
-        packer.pack_u8(PACKET_STOP)?;
+        let payload_len = encoder.pos - 2;
+        encoder.buf[1] = u8::try_from(payload_len).map_err(|_| EncodeError::PayloadTooLong)?;
+        encoder.append_u16(CRC16.checksum(&encoder.buf[2..2 + payload_len]))?;
+        encoder.append_u8(PACKET_STOP)?;
 
-        let buf = &packer.buf[..packer.pos];
+        let buf = &encoder.buf[..encoder.pos];
         Ok(Self { buf })
     }
 
@@ -122,12 +122,12 @@ impl<'a> Packet<'a> {
     /// reply format or [`DecodeError::UnknownPacket`] for unsupported packet IDs.
     pub fn decode(&self) -> Result<Reply, DecodeError> {
         let payload = self.payload();
-        let mut unpacker = Unpacker::new(payload);
-        let reply = Reply::unpack_from(&mut unpacker)?;
+        let mut decoder = Decoder::new(payload);
+        let reply = decoder.take_reply()?;
 
         // Extra payload bytes may indicate a reply format we don't support.
         // Reject them to avoid silently accepting a partial reply.
-        if unpacker.pos != payload.len() {
+        if decoder.pos != payload.len() {
             return Err(DecodeError::InvalidPayloadLayout);
         }
         Ok(reply)

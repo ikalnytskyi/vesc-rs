@@ -77,8 +77,8 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 mod command;
-mod packer;
 mod packet;
+mod wire;
 
 pub use command::{
     //
