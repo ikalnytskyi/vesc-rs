@@ -63,11 +63,9 @@ impl<'a> Packer<'a> {
     }
 }
 
-/// Provides a read-only, forward-only cursor over a byte slice for
-/// deserialization. It's designed for the VESC protocol, which uses big-endian
-/// byte order and represents floats as scaled integers. By encapsulating the
-/// mutable state (the current position) away from the parsing logic, this
-/// struct simplifies consumption of VESC data packets.
+/// A forward-only cursor over a VESC payload.
+///
+/// Reads big-endian values and decodes scaled integers as floats.
 pub struct Unpacker<'a> {
     pub buf: &'a [u8],
     pub pos: usize,
@@ -87,11 +85,6 @@ impl<'a> Unpacker<'a> {
     #[inline]
     pub fn unpack_i32(&mut self) -> Result<i32, DecodeError> {
         Ok(i32::from_be_bytes(self.consume(4)?.try_into().unwrap()))
-    }
-
-    #[inline]
-    pub fn unpack_u16(&mut self) -> Result<u16, DecodeError> {
-        Ok(u16::from_be_bytes(self.consume(2)?.try_into().unwrap()))
     }
 
     #[inline]
@@ -128,7 +121,7 @@ impl<'a> Unpacker<'a> {
                 return Ok(buf);
             }
         }
-        Err(DecodeError::InvalidFrame)
+        Err(DecodeError::InvalidPayloadLayout)
     }
 
     #[inline]
@@ -140,7 +133,7 @@ impl<'a> Unpacker<'a> {
     #[inline]
     fn consume(&mut self, amount: usize) -> Result<&[u8], DecodeError> {
         if self.pos + amount > self.buf.len() {
-            return Err(DecodeError::IncompleteData);
+            return Err(DecodeError::InvalidPayloadLayout);
         }
         self.pos += amount;
         Ok(&self.buf[self.pos - amount..self.pos])
