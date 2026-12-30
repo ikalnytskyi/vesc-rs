@@ -25,13 +25,13 @@
 //! [`decode`] decodes one reply from a buffer containing exactly one packet.
 //!
 //! ```
-//! use vesc::CommandReply;
+//! use vesc::Reply;
 //!
 //! let bytes = [2, 11, 50, 0, 0, 1, 128, 0, 0, 4, 210, 1, 176, 230, 49, 3];
 //! let reply = vesc::decode(&bytes).unwrap();
-//! # assert!(matches!(reply, CommandReply::GetValuesSelective(_)));
+//! # assert!(matches!(reply, Reply::GetValuesSelective(_)));
 //!
-//! if let CommandReply::GetValuesSelective(values) = reply {
+//! if let Reply::GetValuesSelective(values) = reply {
 //!     println!("{} RPM, {} V", values.rpm, values.voltage_in);
 //! #     assert_eq!(values.rpm, 1234.0);
 //! #     assert_eq!(values.voltage_in, 43.2);
@@ -50,7 +50,7 @@
 //! ```no_run
 //! # let mut rx = std::io::empty();
 //! use std::io::Read;
-//! use vesc::{CommandReply, Reader};
+//! use vesc::{Reply, Reader};
 //!
 //! let mut reader = Reader::default();
 //! let mut buf = [0u8; 512];
@@ -65,7 +65,7 @@
 //!
 //!         for packet in reader.packets() {
 //!             match packet.decode() {
-//!                 Ok(CommandReply::GetValuesSelective(values)) => {
+//!                 Ok(Reply::GetValuesSelective(values)) => {
 //!                     println!("{} RPM, {} V", values.rpm, values.voltage_in);
 //!                 }
 //!                 _ => (),
@@ -83,7 +83,6 @@ mod packet;
 pub use command::{
     //
     Command,
-    CommandReply,
     DecodeError,
     EncodeError,
     FaultCode,
@@ -93,6 +92,7 @@ pub use command::{
     NrfFlags,
     QmlAppFlags,
     QmlHw,
+    Reply,
     SetupValues,
     Stats,
     StatsMask,

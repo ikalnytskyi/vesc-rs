@@ -1,7 +1,7 @@
 use core::iter::FusedIterator;
 
 use crate::packer::{Packer, Unpacker};
-use crate::{Command, CommandReply, DecodeError, EncodeError};
+use crate::{Command, DecodeError, EncodeError, Reply};
 
 const CRC16: crc::Crc<u16> = crc::Crc::<u16>::new(&crc::CRC_16_XMODEM);
 const PACKET_START_SHORT: u8 = 2;
@@ -120,10 +120,10 @@ impl<'a> Packet<'a> {
     ///
     /// Returns [`DecodeError::InvalidPayloadLayout`] if the payload does not match the
     /// reply format or [`DecodeError::UnknownPacket`] for unsupported packet IDs.
-    pub fn decode(&self) -> Result<CommandReply, DecodeError> {
+    pub fn decode(&self) -> Result<Reply, DecodeError> {
         let payload = self.payload();
         let mut unpacker = Unpacker::new(payload);
-        let reply = CommandReply::unpack_from(&mut unpacker)?;
+        let reply = Reply::unpack_from(&mut unpacker)?;
 
         // Extra payload bytes may indicate a reply format we don't support.
         // Reject them to avoid silently accepting a partial reply.
@@ -184,7 +184,7 @@ fn read_header(buf: &[u8]) -> Result<(usize, usize), DecodeError> {
 /// ```no_run
 /// # let mut rx = std::io::empty();
 /// use std::io::Read;
-/// use vesc::{CommandReply, Reader};
+/// use vesc::{Reply, Reader};
 ///
 /// let mut reader = Reader::default();
 /// let mut buf = [0u8; 512];
@@ -199,7 +199,7 @@ fn read_header(buf: &[u8]) -> Result<(usize, usize), DecodeError> {
 ///
 ///         for packet in reader.packets() {
 ///             match packet.decode() {
-///                 Ok(CommandReply::GetValuesSelective(values)) => {
+///                 Ok(Reply::GetValuesSelective(values)) => {
 ///                     println!("{} RPM, {} V", values.rpm, values.voltage_in);
 ///                 }
 ///                 _ => (),

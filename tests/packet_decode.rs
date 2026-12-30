@@ -1,7 +1,6 @@
 use googletest::prelude::*;
 use vesc::{
     //
-    CommandReply,
     DecodeError,
     FaultCode,
     HwType,
@@ -9,6 +8,7 @@ use vesc::{
     Packet,
     QmlAppFlags,
     QmlHw,
+    Reply,
     SetupValues,
     Values,
 };
@@ -19,7 +19,7 @@ fn packet_decode_fw_version_full_reply() {
         2, 41, 0, 7, 0, 86, 69, 83, 67, 54, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 0, 0, 2,
         1, 2, 3, 3, 100, 101, 102, 97, 117, 108, 116, 0, 18, 52, 86, 120, 225, 223, 3,
     ];
-    let expected = ok(pat!(&CommandReply::FwVersion(pat!(vesc::FwVersion {
+    let expected = ok(pat!(&Reply::FwVersion(pat!(vesc::FwVersion {
         major: eq(7),
         minor: eq(0),
         hw_name: len(eq(39)),
@@ -38,13 +38,13 @@ fn packet_decode_fw_version_full_reply() {
     let packet = Packet::from_bytes(&input).unwrap();
     assert_that!(packet.decode(), expected);
 
-    let expected = ok(pat!(&CommandReply::FwVersion(result_of_ref!(
+    let expected = ok(pat!(&Reply::FwVersion(result_of_ref!(
         |fw: vesc::FwVersion| fw.hw_name().map(str::to_owned),
         some(eq("VESC6"))
     ))));
     assert_that!(packet.decode(), expected);
 
-    let expected = ok(pat!(&CommandReply::FwVersion(result_of_ref!(
+    let expected = ok(pat!(&Reply::FwVersion(result_of_ref!(
         |fw: vesc::FwVersion| fw.fw_name().map(str::to_owned),
         some(eq("default"))
     ))));
@@ -57,7 +57,7 @@ fn packet_decode_fw_version_unknown_hardware() {
         2, 41, 0, 7, 0, 86, 69, 83, 67, 54, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 0, 3, 2,
         1, 3, 3, 3, 100, 101, 102, 97, 117, 108, 116, 0, 18, 52, 86, 120, 79, 81, 3,
     ];
-    let expected = ok(pat!(&CommandReply::FwVersion(pat!(vesc::FwVersion {
+    let expected = ok(pat!(&Reply::FwVersion(pat!(vesc::FwVersion {
         hw_type: eq(HwType::Unknown),
         qml_hw: eq(QmlHw::Unknown),
         ..
@@ -72,7 +72,7 @@ fn packet_decode_fw_version_invalid_utf8() {
         2, 35, 0, 7, 0, 86, 69, 83, 67, 54, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 0, 0, 2,
         1, 2, 3, 3, 255, 0, 18, 52, 86, 120, 26, 128, 3,
     ];
-    let expected = ok(pat!(&CommandReply::FwVersion(result_of_ref!(
+    let expected = ok(pat!(&Reply::FwVersion(result_of_ref!(
         |fw: vesc::FwVersion| fw.fw_name().map(str::to_owned),
         none()
     ))));
@@ -114,7 +114,7 @@ fn packet_decode_get_values_zero_rpm() {
         119, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 1, 116, 0, 0, 0, 0, 255, 255, 131, 64, 0, 2, 168, 254,
         0, 18, 6, 65, 224, 20, 1, 21, 252, 216, 252, 202, 0, 0, 0, 8, 0, 0, 0, 12, 0, 218, 113, 3,
     ];
-    let expected = ok(pat!(&CommandReply::GetValues(pat!(Values {
+    let expected = ok(pat!(&Reply::GetValues(pat!(Values {
         temp_mosfet: approx_eq(27.6),
         temp_motor: approx_eq(0.0),
         avg_current_motor: approx_eq(0.0),
@@ -152,7 +152,7 @@ fn packet_decode_get_values_forward_rpm() {
         159, 199, 0, 4, 106, 124, 40, 1, 1, 21, 252, 76, 252, 13, 0, 0, 0, 229, 0, 0, 8, 214, 0,
         58, 151, 3,
     ];
-    let expected = ok(pat!(&CommandReply::GetValues(pat!(Values {
+    let expected = ok(pat!(&Reply::GetValues(pat!(Values {
         temp_mosfet: approx_eq(27.6),
         temp_motor: approx_eq(0.0),
         avg_current_motor: approx_eq(0.37),
@@ -190,7 +190,7 @@ fn packet_decode_get_values_reverse_rpm() {
         186, 0, 2, 11, 64, 0, 13, 228, 230, 240, 20, 1, 13, 252, 115, 252, 76, 0, 0, 0, 230, 255,
         255, 240, 129, 0, 12, 51, 3,
     ];
-    let expected = ok(pat!(&CommandReply::GetValues(pat!(Values {
+    let expected = ok(pat!(&Reply::GetValues(pat!(Values {
         temp_mosfet: approx_eq(26.9),
         temp_motor: approx_eq(0.0),
         avg_current_motor: approx_eq(0.92),
@@ -228,7 +228,7 @@ fn packet_decode_get_values_motor_fault() {
         186, 0, 2, 11, 64, 2, 13, 228, 230, 240, 20, 1, 13, 252, 115, 252, 76, 0, 0, 0, 230, 255,
         255, 240, 129, 0, 183, 254, 3,
     ];
-    let expected = ok(pat!(&CommandReply::GetValues(pat!(Values {
+    let expected = ok(pat!(&Reply::GetValues(pat!(Values {
         temp_mosfet: approx_eq(26.9),
         temp_motor: approx_eq(0.0),
         avg_current_motor: approx_eq(0.92),
@@ -266,7 +266,7 @@ fn packet_decode_get_values_selective_all_fields() {
         50, 200, 0, 0, 54, 176, 255, 255, 197, 104, 0, 0, 62, 128, 4, 1, 11, 7, 96, 18, 0, 193, 0,
         204, 0, 215, 0, 0, 87, 28, 255, 255, 164, 152, 24, 118, 218, 3,
     ];
-    let expected = ok(pat!(&CommandReply::GetValuesSelective(pat!(Values {
+    let expected = ok(pat!(&Reply::GetValuesSelective(pat!(Values {
         temp_mosfet: approx_eq(21.3),
         temp_motor: approx_eq(32.4),
         avg_current_motor: approx_eq(4.35),
@@ -302,7 +302,7 @@ fn packet_decode_get_values_selective_zero_rpm() {
         2, 23, 50, 0, 2, 161, 138, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 128, 255, 255, 158, 70, 0, 1,
         63, 148, 3,
     ];
-    let expected = ok(pat!(&CommandReply::GetValuesSelective(pat!(Values {
+    let expected = ok(pat!(&Reply::GetValuesSelective(pat!(Values {
         avg_current_input: approx_eq(0.0),
         rpm: approx_eq(0.0),
         voltage_in: approx_eq(38.4),
@@ -321,7 +321,7 @@ fn packet_decode_get_values_selective_forward_rpm() {
         2, 23, 50, 0, 2, 161, 138, 0, 0, 0, 0, 0, 4, 0, 0, 3, 221, 1, 119, 255, 255, 170, 43, 0,
         20, 45, 58, 3,
     ];
-    let expected = ok(pat!(&CommandReply::GetValuesSelective(pat!(Values {
+    let expected = ok(pat!(&Reply::GetValuesSelective(pat!(Values {
         avg_current_input: approx_eq(0.04),
         rpm: approx_eq(989.0),
         voltage_in: approx_eq(37.5),
@@ -340,7 +340,7 @@ fn packet_decode_get_values_selective_reverse_rpm() {
         2, 23, 50, 0, 2, 161, 138, 0, 0, 0, 0, 0, 10, 255, 255, 246, 213, 1, 118, 255, 255, 181,
         218, 0, 20, 94, 130, 3,
     ];
-    let expected = ok(pat!(&CommandReply::GetValuesSelective(pat!(Values {
+    let expected = ok(pat!(&Reply::GetValuesSelective(pat!(Values {
         avg_current_input: approx_eq(0.1),
         rpm: approx_eq(-2347.0),
         voltage_in: approx_eq(37.4),
@@ -359,7 +359,7 @@ fn packet_decode_get_values_selective_fault_code() {
         2, 23, 50, 0, 2, 161, 138, 0, 0, 0, 0, 0, 10, 255, 255, 246, 213, 1, 118, 255, 255, 181,
         218, 4, 20, 146, 70, 3,
     ];
-    let expected = ok(pat!(&CommandReply::GetValuesSelective(pat!(Values {
+    let expected = ok(pat!(&Reply::GetValuesSelective(pat!(Values {
         avg_current_input: approx_eq(0.1),
         rpm: approx_eq(-2347.0),
         voltage_in: approx_eq(37.4),
@@ -371,7 +371,7 @@ fn packet_decode_get_values_selective_fault_code() {
     let packet = Packet::from_bytes(&input).unwrap();
     assert_that!(packet.decode(), expected);
 
-    let expected = ok(pat!(&CommandReply::GetValuesSelective(pat!(Values {
+    let expected = ok(pat!(&Reply::GetValuesSelective(pat!(Values {
         fault_code: result_of!(
             |code: FaultCode| code.as_str(),
             eq("FAULT_CODE_ABS_OVER_CURRENT")
@@ -384,14 +384,14 @@ fn packet_decode_get_values_selective_fault_code() {
 #[test]
 fn packet_decode_get_values_selective_unknown_fault_code() {
     let input = [2, 6, 50, 0, 0, 128, 0, 30, 108, 105, 3];
-    let expected = ok(pat!(&CommandReply::GetValuesSelective(pat!(Values {
+    let expected = ok(pat!(&Reply::GetValuesSelective(pat!(Values {
         fault_code: eq(FaultCode::Unknown),
         ..
     }))));
     let packet = Packet::from_bytes(&input).unwrap();
     assert_that!(packet.decode(), expected);
 
-    let expected = ok(pat!(&CommandReply::GetValuesSelective(pat!(Values {
+    let expected = ok(pat!(&Reply::GetValuesSelective(pat!(Values {
         fault_code: result_of!(|code: FaultCode| code.as_str(), eq("UNKNOWN")),
         ..
     }))));
@@ -406,32 +406,30 @@ fn packet_decode_get_values_setup_selective_all_fields() {
         0, 54, 176, 0, 0, 58, 252, 0, 0, 63, 72, 1, 11, 7, 96, 4, 18, 19, 0, 0, 78, 132, 0, 0, 82,
         8, 0, 0, 85, 240, 82, 84, 3,
     ];
-    let expected = ok(pat!(&CommandReply::GetValuesSetupSelective(pat!(
-        SetupValues {
-            temp_mosfet: approx_eq(21.3),
-            temp_motor: approx_eq(32.4),
-            avg_current_motor: approx_eq(4.35),
-            avg_current_input: approx_eq(-5.46),
-            duty_cycle: approx_eq(0.657),
-            rpm: approx_eq(-768.0),
-            speed: approx_eq(8.79),
-            voltage_in: approx_eq(40.1),
-            battery_level: approx_eq(0.901),
-            amp_hours: approx_eq(1.1),
-            amp_hours_charged: approx_eq(1.2),
-            watt_hours: approx_eq(1.3),
-            watt_hours_charged: approx_eq(1.4),
-            distance: approx_eq(15.1),
-            distance_abs: approx_eq(16.2),
-            pid_pos: approx_eq(17.5),
-            fault_code: eq(FaultCode::AbsOverCurrent),
-            controller_id: eq(18),
-            num_vescs: eq(19),
-            watt_hours_battery_left: approx_eq(20.1),
-            odometer: eq(21000),
-            uptime_ms: eq(22000),
-        }
-    ))));
+    let expected = ok(pat!(&Reply::GetValuesSetupSelective(pat!(SetupValues {
+        temp_mosfet: approx_eq(21.3),
+        temp_motor: approx_eq(32.4),
+        avg_current_motor: approx_eq(4.35),
+        avg_current_input: approx_eq(-5.46),
+        duty_cycle: approx_eq(0.657),
+        rpm: approx_eq(-768.0),
+        speed: approx_eq(8.79),
+        voltage_in: approx_eq(40.1),
+        battery_level: approx_eq(0.901),
+        amp_hours: approx_eq(1.1),
+        amp_hours_charged: approx_eq(1.2),
+        watt_hours: approx_eq(1.3),
+        watt_hours_charged: approx_eq(1.4),
+        distance: approx_eq(15.1),
+        distance_abs: approx_eq(16.2),
+        pid_pos: approx_eq(17.5),
+        fault_code: eq(FaultCode::AbsOverCurrent),
+        controller_id: eq(18),
+        num_vescs: eq(19),
+        watt_hours_battery_left: approx_eq(20.1),
+        odometer: eq(21000),
+        uptime_ms: eq(22000),
+    }))));
     let packet = Packet::from_bytes(&input).unwrap();
     assert_that!(packet.decode(), expected);
 }
@@ -439,32 +437,30 @@ fn packet_decode_get_values_setup_selective_all_fields() {
 #[test]
 fn packet_decode_get_values_setup_selective_odometer() {
     let input = [2, 9, 51, 0, 16, 0, 0, 0, 0, 4, 210, 201, 198, 3];
-    let expected = ok(pat!(&CommandReply::GetValuesSetupSelective(pat!(
-        SetupValues {
-            temp_mosfet: eq(0.0),
-            temp_motor: eq(0.0),
-            avg_current_motor: eq(0.0),
-            avg_current_input: eq(0.0),
-            duty_cycle: eq(0.0),
-            rpm: eq(0.0),
-            speed: eq(0.0),
-            voltage_in: eq(0.0),
-            battery_level: eq(0.0),
-            amp_hours: eq(0.0),
-            amp_hours_charged: eq(0.0),
-            watt_hours: eq(0.0),
-            watt_hours_charged: eq(0.0),
-            distance: eq(0.0),
-            distance_abs: eq(0.0),
-            pid_pos: eq(0.0),
-            fault_code: eq(FaultCode::None),
-            controller_id: eq(0),
-            num_vescs: eq(0),
-            watt_hours_battery_left: eq(0.0),
-            odometer: eq(1234),
-            uptime_ms: eq(0),
-        }
-    ))));
+    let expected = ok(pat!(&Reply::GetValuesSetupSelective(pat!(SetupValues {
+        temp_mosfet: eq(0.0),
+        temp_motor: eq(0.0),
+        avg_current_motor: eq(0.0),
+        avg_current_input: eq(0.0),
+        duty_cycle: eq(0.0),
+        rpm: eq(0.0),
+        speed: eq(0.0),
+        voltage_in: eq(0.0),
+        battery_level: eq(0.0),
+        amp_hours: eq(0.0),
+        amp_hours_charged: eq(0.0),
+        watt_hours: eq(0.0),
+        watt_hours_charged: eq(0.0),
+        distance: eq(0.0),
+        distance_abs: eq(0.0),
+        pid_pos: eq(0.0),
+        fault_code: eq(FaultCode::None),
+        controller_id: eq(0),
+        num_vescs: eq(0),
+        watt_hours_battery_left: eq(0.0),
+        odometer: eq(1234),
+        uptime_ms: eq(0),
+    }))));
     let packet = Packet::from_bytes(&input).unwrap();
     assert_that!(packet.decode(), expected);
 }
@@ -476,7 +472,7 @@ fn packet_decode_get_stats() {
         0, 0, 64, 192, 0, 0, 64, 224, 0, 0, 65, 0, 0, 0, 65, 16, 0, 0, 65, 32, 0, 0, 65, 48, 0, 0,
         213, 206, 3,
     ];
-    let expected = ok(pat!(&CommandReply::GetStats(pat!(vesc::Stats {
+    let expected = ok(pat!(&Reply::GetStats(pat!(vesc::Stats {
         speed_avg: approx_eq(1.0),
         speed_max: approx_eq(2.0),
         power_avg: approx_eq(3.0),
@@ -498,7 +494,7 @@ fn packet_decode_get_stats_speed_avg() {
     let input = [
         2, 13, 128, 0, 0, 4, 1, 65, 72, 0, 0, 69, 97, 0, 0, 114, 118, 3,
     ];
-    let expected = ok(pat!(&CommandReply::GetStats(pat!(vesc::Stats {
+    let expected = ok(pat!(&Reply::GetStats(pat!(vesc::Stats {
         speed_avg: approx_eq(12.5),
         count_time: approx_eq(3600.0),
         ..
@@ -510,7 +506,7 @@ fn packet_decode_get_stats_speed_avg() {
 #[test]
 fn packet_decode_reset_stats() {
     let input = [2, 1, 129, 129, 169, 3];
-    let expected = ok(pat!(&CommandReply::ResetStats));
+    let expected = ok(pat!(&Reply::ResetStats));
     let packet = Packet::from_bytes(&input).unwrap();
     assert_that!(packet.decode(), expected);
 }
@@ -521,7 +517,7 @@ fn packet_decode_fw_info() {
         2, 20, 157, 7, 1, 2, 97, 98, 99, 49, 50, 51, 0, 117, 115, 101, 114, 104, 97, 115, 104, 0,
         38, 208, 3,
     ];
-    let expected = ok(pat!(&CommandReply::FwInfo(pat!(vesc::FwInfo {
+    let expected = ok(pat!(&Reply::FwInfo(pat!(vesc::FwInfo {
         major: eq(7),
         minor: eq(1),
         test_version_number: eq(2),
@@ -531,13 +527,13 @@ fn packet_decode_fw_info() {
     let packet = Packet::from_bytes(&input).unwrap();
     assert_that!(packet.decode(), expected);
 
-    let expected = ok(pat!(&CommandReply::FwInfo(result_of_ref!(
+    let expected = ok(pat!(&Reply::FwInfo(result_of_ref!(
         |fw: vesc::FwInfo| fw.commit_hash().map(str::to_owned),
         some(eq("abc123"))
     ))));
     assert_that!(packet.decode(), expected);
 
-    let expected = ok(pat!(&CommandReply::FwInfo(result_of_ref!(
+    let expected = ok(pat!(&Reply::FwInfo(result_of_ref!(
         |fw: vesc::FwInfo| fw.user_commit_hash().map(str::to_owned),
         some(eq("userhash"))
     ))));
@@ -549,7 +545,7 @@ fn packet_decode_fw_info_invalid_utf8() {
     let input = [
         2, 13, 157, 7, 1, 2, 97, 98, 99, 49, 50, 51, 0, 255, 0, 10, 3, 3,
     ];
-    let expected = ok(pat!(&CommandReply::FwInfo(result_of_ref!(
+    let expected = ok(pat!(&Reply::FwInfo(result_of_ref!(
         |fw: vesc::FwInfo| fw.user_commit_hash().map(str::to_owned),
         none()
     ))));

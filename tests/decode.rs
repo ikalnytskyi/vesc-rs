@@ -1,10 +1,10 @@
 use googletest::prelude::*;
-use vesc::{CommandReply, DecodeError};
+use vesc::{DecodeError, Reply};
 
 #[test]
 fn decode_returns_reply() {
     let input = [2, 1, 129, 129, 169, 3];
-    let expected = pat!(&CommandReply::ResetStats);
+    let expected = pat!(&Reply::ResetStats);
     assert_that!(vesc::decode(&input), ok(expected));
 }
 

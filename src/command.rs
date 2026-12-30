@@ -714,7 +714,7 @@ pub struct Stats {
 /// controller after sending commands.
 #[derive(Debug, Copy, Clone)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub enum CommandReply {
+pub enum Reply {
     /// Firmware version in response to [`Command::FwVersion`].
     FwVersion(FwVersion),
 
@@ -741,7 +741,7 @@ pub enum CommandReply {
     FwInfo(FwInfo),
 }
 
-impl CommandReply {
+impl Reply {
     pub(crate) fn unpack_from(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
         Ok(match unpacker.unpack_u8()?.try_into()? {
             PacketId::FwVersion => Self::unpack_fw_version(unpacker)?,
@@ -772,7 +772,7 @@ impl CommandReply {
             fw_name: unpacker.unpack_c_string::<FW_VERSION_NAME_MAX_LEN>()?,
             hw_crc: unpacker.unpack_u32()?,
         };
-        Ok(CommandReply::FwVersion(fw_version))
+        Ok(Reply::FwVersion(fw_version))
     }
 
     fn unpack_get_values(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
@@ -802,7 +802,7 @@ impl CommandReply {
             avg_voltage_q: unpacker.unpack_f32(1000.0)?,
             status: unpacker.unpack_u8()?,
         };
-        Ok(CommandReply::GetValues(values))
+        Ok(Reply::GetValues(values))
     }
 
     fn unpack_get_values_selective(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
@@ -877,7 +877,7 @@ impl CommandReply {
         if mask.contains(ValuesMask::STATUS) {
             values.status = unpacker.unpack_u8()?;
         }
-        Ok(CommandReply::GetValuesSelective(values))
+        Ok(Reply::GetValuesSelective(values))
     }
 
     fn unpack_get_values_setup_selective(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
@@ -951,7 +951,7 @@ impl CommandReply {
             values.uptime_ms = unpacker.unpack_u32()?;
         }
 
-        Ok(CommandReply::GetValuesSetupSelective(values))
+        Ok(Reply::GetValuesSetupSelective(values))
     }
 
     fn unpack_get_stats(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
@@ -991,11 +991,11 @@ impl CommandReply {
         if mask & (StatsMask::COUNT_TIME.bits() as u32) != 0 {
             stats.count_time = unpacker.unpack_f32_auto()?;
         }
-        Ok(CommandReply::GetStats(stats))
+        Ok(Reply::GetStats(stats))
     }
 
     fn unpack_reset_stats() -> Self {
-        CommandReply::ResetStats
+        Reply::ResetStats
     }
 
     fn unpack_fw_info(unpacker: &mut Unpacker) -> Result<Self, DecodeError> {
@@ -1006,7 +1006,7 @@ impl CommandReply {
             commit_hash: unpacker.unpack_c_string::<FW_INFO_COMMIT_HASH_MAX_LEN>()?,
             user_commit_hash: unpacker.unpack_c_string::<FW_INFO_COMMIT_HASH_MAX_LEN>()?,
         };
-        Ok(CommandReply::FwInfo(fw_info))
+        Ok(Reply::FwInfo(fw_info))
     }
 }
 
@@ -1039,13 +1039,13 @@ pub fn encode(command: Command, buf: &mut [u8]) -> Result<usize, EncodeError> {
 /// # Example
 ///
 /// ```
-/// use vesc::{CommandReply, DecodeError};
+/// use vesc::{Reply, DecodeError};
 ///
 /// let bytes = [2, 1, 129, 129, 169, 3];
 /// let reply = vesc::decode(&bytes)?;
-/// assert!(matches!(reply, CommandReply::ResetStats));
+/// assert!(matches!(reply, Reply::ResetStats));
 /// # Ok::<(), DecodeError>(())
 /// ```
-pub fn decode(buf: &[u8]) -> Result<CommandReply, DecodeError> {
+pub fn decode(buf: &[u8]) -> Result<Reply, DecodeError> {
     Packet::from_bytes(buf)?.decode()
 }
