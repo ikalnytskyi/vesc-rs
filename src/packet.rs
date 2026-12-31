@@ -1,21 +1,7 @@
 use core::iter::FusedIterator;
 
-use crate::wire::{Decoder, Encoder};
+use crate::wire::{Decoder, Encoder, PACKET_FOOTER_LEN, PACKET_MAX_LEN, PACKET_MIN_LEN};
 use crate::{Command, DecodeError, EncodeError, Reply};
-
-const CRC16: crc::Crc<u16> = crc::Crc::<u16>::new(&crc::CRC_16_XMODEM);
-const PACKET_START_SHORT: u8 = 2;
-const PACKET_START_LONG: u8 = 3;
-const PACKET_STOP: u8 = 3;
-
-// Maximum payload size in bytes (PACKET_MAX_PL_LEN in VESC firmware).
-const PAYLOAD_MAX_LEN: usize = 512;
-
-// Start byte + 2 length bytes + maximum payload + 2 CRC bytes + stop byte.
-const PACKET_MAX_LEN: usize = 1 + 2 + PAYLOAD_MAX_LEN + 2 + 1;
-
-// Start byte + 1 length byte + packet ID + 2 CRC bytes + stop byte.
-const PACKET_MIN_LEN: usize = 1 + 1 + 1 + 2 + 1;
 
 /// A VESC packet with a valid structure and checksum.
 ///
@@ -55,21 +41,7 @@ impl<'a> Packet<'a> {
 
     /// Borrows the packet at the start of `buf` and ignores trailing bytes.
     fn from_bytes_allow_trailing(buf: &'a [u8]) -> Result<Self, DecodeError> {
-        let (header_len, packet_len) = read_header(buf)?;
-        let buf = buf.get(..packet_len).ok_or(DecodeError::IncompletePacket)?;
-
-        if buf[packet_len - 1] != PACKET_STOP {
-            return Err(DecodeError::InvalidStopByte);
-        }
-
-        let checksum_expected = u16::from_be_bytes([buf[packet_len - 3], buf[packet_len - 2]]);
-        let checksum_actual = CRC16.checksum(&buf[header_len..packet_len - 3]);
-        if checksum_actual != checksum_expected {
-            return Err(DecodeError::ChecksumMismatch {
-                expected: checksum_expected,
-                actual: checksum_actual,
-            });
-        }
+        let buf = Decoder::new(buf).take_packet()?;
         Ok(Self { buf })
     }
 
@@ -81,17 +53,9 @@ impl<'a> Packet<'a> {
     /// capacity or [`EncodeError::PayloadTooLong`] if the payload exceeds 255 bytes.
     pub fn encode(command: Command, buf: &'a mut [u8]) -> Result<Self, EncodeError> {
         let mut encoder = Encoder::new(buf);
-        encoder.append_u8(PACKET_START_SHORT)?;
-        encoder.append_u8(0)?;
-        encoder.append_command(&command)?;
-
-        let payload_len = encoder.pos - 2;
-        encoder.buf[1] = u8::try_from(payload_len).map_err(|_| EncodeError::PayloadTooLong)?;
-        encoder.append_u16(CRC16.checksum(&encoder.buf[2..2 + payload_len]))?;
-        encoder.append_u8(PACKET_STOP)?;
-
-        let buf = &encoder.buf[..encoder.pos];
-        Ok(Self { buf })
+        encoder.append_packet(&command)?;
+        let len = encoder.encoded_len();
+        Ok(Self { buf: &buf[..len] })
     }
 
     /// Returns the packet ID, the first byte of the payload.
@@ -101,12 +65,8 @@ impl<'a> Packet<'a> {
 
     /// Returns the payload, including the packet ID and any command or reply data.
     pub fn payload(&self) -> &'a [u8] {
-        let header_len = if self.buf[0] == PACKET_START_LONG {
-            3
-        } else {
-            2
-        };
-        &self.buf[header_len..self.buf.len() - 3]
+        let header_len = self.buf[0] as usize;
+        &self.buf[header_len..self.buf.len() - PACKET_FOOTER_LEN]
     }
 
     /// Returns the complete packet as sent on the wire.
@@ -127,37 +87,10 @@ impl<'a> Packet<'a> {
 
         // Extra payload bytes may indicate a reply format we don't support.
         // Reject them to avoid silently accepting a partial reply.
-        if decoder.pos != payload.len() {
+        if decoder.decoded_len() != payload.len() {
             return Err(DecodeError::InvalidPayloadLayout);
         }
         Ok(reply)
-    }
-}
-
-/// Reads the header and returns its length and the total packet length.
-fn read_header(buf: &[u8]) -> Result<(usize, usize), DecodeError> {
-    match *buf.first().ok_or(DecodeError::IncompletePacket)? {
-        PACKET_START_SHORT => {
-            let payload_len = *buf.get(1).ok_or(DecodeError::IncompletePacket)? as usize;
-
-            // A payload must contain at least the packet ID.
-            if payload_len == 0 {
-                return Err(DecodeError::InvalidPayloadLength);
-            }
-            Ok((2, 2 + payload_len + 3))
-        }
-        PACKET_START_LONG => {
-            let len = buf.get(1..3).ok_or(DecodeError::IncompletePacket)?;
-            let payload_len = u16::from_be_bytes([len[0], len[1]]) as usize;
-
-            // VESC sends 255-byte payloads in short packets but accepts both
-            // formats at that length. Only shorter payloads require a short header.
-            if !(255..=PAYLOAD_MAX_LEN).contains(&payload_len) {
-                return Err(DecodeError::InvalidPayloadLength);
-            }
-            Ok((3, 3 + payload_len + 3))
-        }
-        _ => Err(DecodeError::InvalidStartByte),
     }
 }
 
@@ -296,11 +229,11 @@ impl<'a> Iterator for Packets<'a> {
                     *self.rpos += packet.as_bytes().len();
                     return Some(packet);
                 }
-                Err(DecodeError::IncompletePacket) => match read_header(buf) {
+                Err(DecodeError::IncompletePacket) => match Decoder::new(buf).peek_packet_len() {
                     // Waiting for a packet that can't fit in the buffer would stall the reader.
                     // Skip its start byte and keep scanning. The CRC check makes it unlikely
                     // that we'll mistake random payload bytes for a packet.
-                    Ok((_, packet_len)) if packet_len > self.capacity => (),
+                    Ok(packet_len) if packet_len > self.capacity => (),
                     _ => return None,
                 },
                 _ => (),

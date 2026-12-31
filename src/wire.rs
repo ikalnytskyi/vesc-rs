@@ -16,6 +16,23 @@ use crate::{
     ValuesSetupMask,
 };
 
+const CRC16: crc::Crc<u16> = crc::Crc::<u16>::new(&crc::CRC_16_XMODEM);
+const PACKET_START_SHORT: u8 = 2;
+const PACKET_START_LONG: u8 = 3;
+const PACKET_STOP: u8 = 3;
+
+// Maximum payload size in bytes (PACKET_MAX_PL_LEN in VESC firmware).
+const PAYLOAD_MAX_LEN: usize = 512;
+
+// 2 CRC bytes + stop byte.
+pub const PACKET_FOOTER_LEN: usize = 2 + 1;
+
+// Start byte + 2 length bytes + maximum payload + 2 CRC bytes + stop byte.
+pub const PACKET_MAX_LEN: usize = 1 + 2 + PAYLOAD_MAX_LEN + PACKET_FOOTER_LEN;
+
+// Start byte + 1 length byte + packet ID + 2 CRC bytes + stop byte.
+pub const PACKET_MIN_LEN: usize = 1 + 1 + 1 + PACKET_FOOTER_LEN;
+
 #[repr(u8)]
 enum PacketId {
     FwVersion = 0,
@@ -74,20 +91,25 @@ impl TryFrom<u8> for PacketId {
     }
 }
 
-/// A utility for structured serialization into a pre-allocated buffer. It's
-/// designed for the VESC communication protocol, which requires big-endian byte
-/// order and represents floating-point values as scaled integers. This struct
-/// wraps the buffer and write offset to provide a safer abstraction over raw
-/// slice manipulation.
+/// Appends VESC packets, commands and values to a pre-allocated buffer.
+///
+/// VESC sends integers in big-endian byte order and most floats as scaled
+/// integers.
 pub struct Encoder<'a> {
-    pub buf: &'a mut [u8],
-    pub pos: usize,
+    buf: &'a mut [u8],
+    pos: usize,
 }
 
 impl<'a> Encoder<'a> {
     #[inline]
     pub fn new(buf: &'a mut [u8]) -> Self {
         Self { buf, pos: 0 }
+    }
+
+    /// Returns the number of bytes appended so far.
+    #[inline]
+    pub fn encoded_len(&self) -> usize {
+        self.pos
     }
 
     #[inline]
@@ -134,6 +156,19 @@ impl<'a> Encoder<'a> {
         self.buf[self.pos..self.pos + need].copy_from_slice(bytes);
         self.pos += need;
         Ok(())
+    }
+
+    /// Appends `command` as a short packet.
+    pub fn append_packet(&mut self, command: &Command) -> Result<(), EncodeError> {
+        let start = self.pos;
+        self.append_u8(PACKET_START_SHORT)?;
+        self.append_u8(0)?;
+        self.append_command(command)?;
+
+        let payload_len = self.pos - start - 2;
+        self.buf[start + 1] = u8::try_from(payload_len).map_err(|_| EncodeError::PayloadTooLong)?;
+        self.append_u16(CRC16.checksum(&self.buf[start + 2..self.pos]))?;
+        self.append_u8(PACKET_STOP)
     }
 
     pub fn append_command(&mut self, command: &Command) -> Result<(), EncodeError> {
@@ -224,18 +259,25 @@ impl<'a> Encoder<'a> {
     }
 }
 
-/// A forward-only cursor over a VESC payload.
+/// Takes VESC packets, replies and values from a buffer.
 ///
-/// Reads big-endian values and decodes scaled integers as floats.
+/// VESC sends integers in big-endian byte order and most floats as scaled
+/// integers.
 pub struct Decoder<'a> {
-    pub buf: &'a [u8],
-    pub pos: usize,
+    buf: &'a [u8],
+    pos: usize,
 }
 
 impl<'a> Decoder<'a> {
     #[inline]
     pub fn new(buf: &'a [u8]) -> Self {
         Self { buf, pos: 0 }
+    }
+
+    /// Returns the number of bytes taken so far.
+    #[inline]
+    pub fn decoded_len(&self) -> usize {
+        self.pos
     }
 
     #[inline]
@@ -298,6 +340,68 @@ impl<'a> Decoder<'a> {
         }
         self.pos += amount;
         Ok(&self.buf[self.pos - amount..self.pos])
+    }
+
+    /// Takes the packet at the current position and returns its bytes.
+    pub fn take_packet(&mut self) -> Result<&'a [u8], DecodeError> {
+        let (header_len, payload_len) = self.peek_header()?;
+        let packet_len = header_len + payload_len + PACKET_FOOTER_LEN;
+        let buf: &'a [u8] = self.buf;
+        let packet = buf
+            .get(self.pos..self.pos + packet_len)
+            .ok_or(DecodeError::IncompletePacket)?;
+
+        if packet[packet_len - 1] != PACKET_STOP {
+            return Err(DecodeError::InvalidStopByte);
+        }
+
+        let payload_end = packet_len - PACKET_FOOTER_LEN;
+        let checksum_expected = u16::from_be_bytes([packet[payload_end], packet[payload_end + 1]]);
+        let checksum_actual = CRC16.checksum(&packet[header_len..payload_end]);
+        if checksum_actual != checksum_expected {
+            return Err(DecodeError::ChecksumMismatch {
+                expected: checksum_expected,
+                actual: checksum_actual,
+            });
+        }
+
+        self.pos += packet_len;
+        Ok(packet)
+    }
+
+    /// Returns the total length the packet header at the current position
+    /// declares.
+    pub fn peek_packet_len(&self) -> Result<usize, DecodeError> {
+        let (header_len, payload_len) = self.peek_header()?;
+        Ok(header_len + payload_len + PACKET_FOOTER_LEN)
+    }
+
+    /// Returns the header length and the payload length.
+    fn peek_header(&self) -> Result<(usize, usize), DecodeError> {
+        let buf = &self.buf[self.pos..];
+        match *buf.first().ok_or(DecodeError::IncompletePacket)? {
+            PACKET_START_SHORT => {
+                let payload_len = *buf.get(1).ok_or(DecodeError::IncompletePacket)? as usize;
+
+                // A payload must contain at least the packet ID.
+                if payload_len == 0 {
+                    return Err(DecodeError::InvalidPayloadLength);
+                }
+                Ok((2, payload_len))
+            }
+            PACKET_START_LONG => {
+                let len = buf.get(1..3).ok_or(DecodeError::IncompletePacket)?;
+                let payload_len = u16::from_be_bytes([len[0], len[1]]) as usize;
+
+                // VESC sends 255-byte payloads in short packets but accepts both
+                // formats at that length. Only shorter payloads require a short header.
+                if !(255..=PAYLOAD_MAX_LEN).contains(&payload_len) {
+                    return Err(DecodeError::InvalidPayloadLength);
+                }
+                Ok((3, payload_len))
+            }
+            _ => Err(DecodeError::InvalidStartByte),
+        }
     }
 
     pub fn take_reply(&mut self) -> Result<Reply, DecodeError> {
