@@ -211,6 +211,22 @@ fn packet_payload_long_packet() {
 }
 
 #[test]
+fn packet_checksum_short_packet() {
+    let input = [2, 3, 222, 4, 0, 178, 81, 3];
+    let packet = Packet::from_bytes(&input).unwrap();
+    assert_that!(packet.checksum(), eq(0xB251));
+}
+
+#[test]
+fn packet_checksum_long_packet() {
+    let mut input = [0; 306];
+    input[..4].copy_from_slice(&[3, 1, 44, 222]);
+    input[303..].copy_from_slice(&[211, 220, 3]);
+    let packet = Packet::from_bytes(&input).unwrap();
+    assert_that!(packet.checksum(), eq(0xD3DC));
+}
+
+#[test]
 fn packet_as_bytes_shortest_packet() {
     let input = [2, 1, 0, 0, 0, 3];
     let packet = Packet::from_bytes(&input).unwrap();

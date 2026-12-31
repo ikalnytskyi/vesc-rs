@@ -109,6 +109,12 @@ impl<'a> Packet<'a> {
         &self.buf[header_len..self.buf.len() - 3]
     }
 
+    /// Returns the CRC16 checksum stored in the packet.
+    pub fn checksum(&self) -> u16 {
+        let len = self.buf.len();
+        u16::from_be_bytes([self.buf[len - 3], self.buf[len - 2]])
+    }
+
     /// Returns the complete packet as sent on the wire.
     pub fn as_bytes(&self) -> &'a [u8] {
         self.buf
